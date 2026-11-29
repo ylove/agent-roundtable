@@ -1,0 +1,11 @@
+# Snyk (https://snyk.io) policy file
+version: v1.25.0
+# Local tool state, git worktrees under .claude/worktrees, build output and dependencies are not project source.
+# test/ is not in the npm package and plants fake secrets on purpose to exercise the redactor.
+exclude:
+  global:
+    - .claude/**
+    - dist/**
+    - node_modules/**
+    - coverage/**
+    - test/**

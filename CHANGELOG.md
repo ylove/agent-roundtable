@@ -2,7 +2,7 @@
 
 ## 2.1.1 (2026-11-28)
 
-- Print the usage for `roundtable --help` and `-h` instead of starting the MCP server, and print help for `<command> --help` on commands that answered it with a usage error
+- Print the usage for `roundtable --help` and `-h` instead of starting the MCP server, and print help for `<command> --help` on commands that answered it with a usage error (#290)
 
 ## 2.1.0 (2026-11-27)
 

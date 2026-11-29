@@ -16,7 +16,7 @@
 //   connectors trust <name>                                             accept a connector's tools on its next start
 //   up / doctor                                                         set up, check and start the local service
 //   --version | -v | version                                            print the version
-//   help                                                                this text
+//   help | --help | -h                                                  this text
 //
 // Modules load lazily, so the hook (which Claude Code runs before every edit) never loads the
 // server. In mcp mode stdout is the protocol; `watch` prints exactly one JSON line and nothing else.
@@ -66,8 +66,16 @@ export const USAGE = [
   "  roundtable config set connector <name> --command <absolute-path> [--arg value] [--env VAR=value]",
   "  roundtable config unset connector <name> | secrets check",
   "  roundtable connectors trust <name>",
-  "  agent-roundtable help                           this text",
+  "  agent-roundtable help | --help | -h             this text",
+  "  agent-roundtable <command> --help               the same, or the command's own help where it has one",
 ].join("\n");
+
+/**
+ * Commands without help text of their own: `<command> --help` (or -h) prints the usage above instead of
+ * a usage error. hook and mcp are left out on purpose, because Claude Code reads hook's exit code as the
+ * edit decision and an MCP client reads mcp's stdout as the protocol.
+ */
+const GENERAL_HELP = new Set(["run", "watch", "status", "verify", "purge", "statusline", "usage", "stop", "down", "serve", "notify", "runtimes"]);
 
 function usage(problem: string): void {
   console.error(`agent-roundtable: ${problem}\n\n${USAGE}`);
@@ -262,6 +270,10 @@ async function stopAgentCommand(args: string[]): Promise<void> {
 /** Run one subcommand. Exit codes: 0 ok, 1 a refusal or failed check, 2 usage (and a denied hook). */
 export async function runCli(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
+  if (command !== undefined && GENERAL_HELP.has(command) && (rest.includes("--help") || rest.includes("-h"))) {
+    process.stdout.write(USAGE + "\n");
+    return;
+  }
   switch (command) {
     case undefined:
       return mcp([]);
@@ -353,6 +365,8 @@ export async function runCli(argv: string[]): Promise<void> {
       return;
     }
     case "help":
+    case "--help":
+    case "-h":
       if (rest.length) return usage("help takes no arguments");
       process.stdout.write(USAGE + "\n");
       return;

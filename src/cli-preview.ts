@@ -67,6 +67,7 @@ export function formatPreview(r: PreviewRecord): string {
 }
 
 export async function runPreviewCli(args: string[]): Promise<number> {
+  if (args.includes("--help") || args.includes("-h")) { console.log(PREVIEW_HELP); return 0; }
   let cmd: PreviewCommand;
   try { cmd = parsePreviewArgs(args); } catch (e) {
     console.error(`roundtable preview: ${(e as Error).message}\n\n${PREVIEW_HELP}`);

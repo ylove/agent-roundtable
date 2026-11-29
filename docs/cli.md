@@ -23,13 +23,13 @@ The `agent-roundtable` binary is `dist/index.js`. With no arguments it starts th
 | `up` | `[--setup] [--no-input] [--no-serve] [--open] [--check-keys]` | First-run setup (terminal only), the doctor, then the local service and the next steps. [Getting started](getting-started.md#quick-start-roundtable-up). |
 | `doctor` | `[--json] [--check-keys]` | One line per check: Node, bundled undici, git, `bin` (roundtable on PATH, advisory), provider keys (names only), runtimes, Docker, Chrome. Exit 0 when Node, git and a key pass. |
 | `--version` | `-v`, `version` | Print the version. |
-| `help` | none | Print usage. |
+| `help` | `--help`, `-h` | Print usage. |
 
 `doctor` reports an informational Node update notice for bundled undici versions covered by GHSA-xjj6-f33q-929c. Outbound requests already use the pinned npm undici package through global `fetch`, including the runner, workers and serve supervisor. The notice does not change the command's exit status; `--json` includes it as a nonessential check.
 
 `doctor` and `up` also show an informational postmortem review notice when a project has items pending or lessons accepted before sign-off. Legacy lessons keep flowing into prompts; review with `roundtable postmortem pending --project <dir>` and `postmortem(action: "lessons", project)`. This notice does not affect exit status.
 
-These are the **16 named subcommands** for heads-down runs, usage, runtime detection and the agents library of `src/cli.ts`; no arguments is an alias for `mcp`. The binary also dispatches table and connector commands, listed next. Unknown, repeated and valueless flags are refused. Execution ids are the `exe-…` values returned by the tools, not contract ids.
+These are the **16 named subcommands** for heads-down runs, usage, runtime detection and the agents library of `src/cli.ts`; no arguments is an alias for `mcp`. The binary also dispatches table and connector commands, listed next. Unknown, repeated and valueless flags are refused, except `--help` or `-h`, which print the usage (or the command's own help where it has one). `hook` and `mcp` keep strict parsing, because Claude Code reads the hook's exit code and an MCP client reads `mcp`'s stdout. Execution ids are the `exe-…` values returned by the tools, not contract ids.
 
 ```sh
 agent-roundtable help

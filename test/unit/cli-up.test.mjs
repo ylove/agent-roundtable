@@ -9,6 +9,8 @@ import { PassThrough } from "node:stream";
 const { runDoctor, formatDoctor, nodeMeets, checkRoundtableBin, wrapperRunsEntry, onboard, missingSetup, runUpCli, MCP_ADD } = await import("../../dist/cli-up.js");
 const { privateText } = await import("../../dist/serve/messages.js");
 const { VERSION } = await import("../../dist/config.js");
+const { USAGE } = await import("../../dist/cli.js");
+const { PREVIEW_HELP } = await import("../../dist/cli-preview.js");
 
 const probes = (over = {}) => ({
   nodeVersion: "v22.4.0", engines: ">=22", providers: () => ["anthropic", "openai"],
@@ -314,6 +316,33 @@ test("--version, -v and version print the version; no arguments still start the 
   const r = spawnSync(process.execPath, [index], { env: { ...process.env, ROUNDTABLE_DOTENV: "off" }, input: "", encoding: "utf8", timeout: 20000 });
   assert.notEqual(r.stdout, VERSION + "\n");
   assert.doesNotMatch(r.stderr, /Usage:/);
+});
+
+test("--help, -h and help print the usage and never start the MCP server", () => {
+  const index = new URL("../../dist/index.js", import.meta.url).pathname;
+  const run = args => spawnSync(process.execPath, [index, ...args], { env: { ...process.env, ROUNDTABLE_DOTENV: "off" }, input: "", encoding: "utf8", timeout: 20000 });
+  for (const arg of ["--help", "-h", "help"]) {
+    const r = run([arg]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, USAGE + "\n");
+    assert.equal(r.stderr, "");
+  }
+  assert.equal(run(["--help", "extra"]).status, 2, "help takes no arguments");
+  // A command without help text of its own prints the general usage instead of a usage error.
+  for (const args of [["serve", "--help"], ["status", "-h"], ["down", "--help"], ["runtimes", "--help"]]) {
+    const r = run(args);
+    assert.equal(r.status, 0, `${args.join(" ")}: ${r.stderr}`);
+    assert.equal(r.stdout, USAGE + "\n", args.join(" "));
+  }
+  const preview = run(["preview", "--help"]);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(preview.stdout, PREVIEW_HELP + "\n");
+  // Claude Code reads the hook's exit code and an MCP client reads mcp's stdout: --help stays a usage error there.
+  for (const args of [["hook", "--help"], ["mcp", "--help"]]) {
+    const r = run(args);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.equal(r.stdout, "", args.join(" "));
+  }
 });
 
 test("check-in text masks paths but not ratios or alternatives", () => {

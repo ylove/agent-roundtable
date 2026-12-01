@@ -12,7 +12,7 @@ import { inflightCalls } from "../usage/session-scope.js";
 import { collectObservability } from "./collect.js";
 import { costText } from "./format.js";
 import type { PanelView } from "./terminal-panel.js";
-import type { ObsRow, ObsSession, ObsSessionKind, ObsTokens } from "./types.js";
+import type { ObsCost, ObsMoney, ObsRow, ObsSession, ObsSessionKind, ObsTokens } from "./types.js";
 
 const label = (s: string): string => clean(String(s ?? "")).slice(0, 64);
 const zeroTokens = (): ObsTokens => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0, prov: {} });
@@ -37,13 +37,29 @@ export function createCliPanelModel(o: { home?: string; now?: () => number } = {
   let ended = false;
   let aborted = false;
   let latest: { session?: ObsSession; view: Omit<PanelView, "session"> } = { view: {} };
+  // The session's own usage events: the figures when the ledger has none (a replay or dry run).
+  let usage: Extract<TableEvent, { type: "usage" }> | undefined;
 
+  /** Money in USD from a usage event, with unpriced tokens beside it. */
+  const usdCost = (usd: number, unpriced: number): ObsCost => {
+    const byCurrency: Record<string, ObsMoney> = usd > 0 ? { USD: { amount: usd, prov: { estimated: usd } } } : {};
+    const c = { byCurrency, unpricedTokens: unpriced };
+    return { ...c, text: costText(c) };
+  };
   const placeholder = (): ObsSession => {
-    const empty = { byCurrency: {}, unpricedTokens: 0, text: costText({ byCurrency: {}, unpricedTokens: 0 }) };
+    const seen = new Map((usage?.perSeat ?? []).map((p) => [p.seatId, p]));
+    const rows = seats.map((s): ObsRow => {
+      const p = seen.get(s.id) ?? seen.get(s.name);
+      const tokens = { ...zeroTokens(), input: p?.inputTokens ?? 0, output: p?.outputTokens ?? 0 };
+      if (p) tokens.prov = { [p.estimated ? "estimated" : "measured"]: tokens.input + tokens.output };
+      return { key: label(s.name), label: label(s.name), role: "seat", ...(s.provider && { provider: label(s.provider) }), ...(s.model && { model: label(s.model) }), ...(s.provider === "ollama" && { local: true as const }), state: "idle", tokens, cost: usdCost(p?.costUsd ?? 0, p?.unpricedTokens ?? 0), calls: p ? 1 : 0 };
+    });
+    const totals = zeroTokens();
+    for (const r of rows) { totals.input += r.tokens.input; totals.output += r.tokens.output; }
     return {
       id: id ?? "starting", kind, origin: "self", phase: ended ? (aborted ? "stopped" : "finished") : "running", startedAt,
-      rows: seats.map((s): ObsRow => ({ key: label(s.name), label: label(s.name), role: "seat", ...(s.provider && { provider: label(s.provider) }), ...(s.model && { model: label(s.model) }), ...(s.provider === "ollama" && { local: true as const }), state: "idle", tokens: zeroTokens(), cost: { ...empty }, calls: 0 })),
-      totals: { tokens: zeroTokens(), cost: { ...empty } },
+      ...(usage?.capUsd !== undefined && { cap: { maxUsd: usage.capUsd, spentUsd: usage.spentUsd ?? 0, reached: !!usage.capReached } }),
+      rows, totals: { tokens: totals, cost: usdCost(usage?.totalCostUsd ?? 0, usage?.totalUnpricedTokens ?? 0) },
     };
   };
 
@@ -52,10 +68,12 @@ export function createCliPanelModel(o: { home?: string; now?: () => number } = {
       if (event.type === "start") {
         id = event.id;
         kind = KIND[event.mode as string] ?? "chat";
-        startedAt = event.startedAt ?? startedAt;
+        // Time runs from when this command saw the session start: a replay or resumed duel carries an older start.
+        startedAt = new Date(now()).toISOString();
         seats = event.seats ?? [];
       } else if (event.type === "stage") step = `stage ${event.stage}/${event.of} ${label(event.name)}`;
       else if (event.type === "turn" && "round" in event && typeof event.round === "string") step = label(event.round);
+      else if (event.type === "usage") usage = event;
       else if (event.type === "end") { ended = true; aborted = !!event.aborted; }
     } },
     async refresh() {
@@ -73,6 +91,7 @@ export function createCliPanelModel(o: { home?: string; now?: () => number } = {
       const working = new Map(inflightCalls().filter((c) => c.session === id).map((c) => [label(c.agent), c]));
       const session: ObsSession = {
         ...base,
+        startedAt,
         kind: base.kind === "chat" ? kind : base.kind,
         phase: ended ? (aborted ? "stopped" : "finished") : "running",
         ...(ended && { endedAt: base.endedAt ?? new Date(now()).toISOString() }),

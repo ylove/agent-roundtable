@@ -81,9 +81,9 @@ export function snapshotSeen(w, snapshot, now) {
   }
 }
 
-/** Every followed session has ended and nothing is in flight. */
+/** Nothing is in flight and every followed session has ended (a start that failed leaves none to follow). */
 export function allDone(w) {
-  return w.inflight === 0 && w.watched.size > 0 && [...w.watched.values()].every((e) => e.finished);
+  return w.inflight === 0 && [...w.watched.values()].every((e) => e.finished);
 }
 
 /** Close the pane now? Only one the pane opened by itself, once all is done and the linger has passed. */

@@ -13,7 +13,7 @@ import { closeSync, constants, fstatSync, openSync, readSync, statSync } from "n
 import { join } from "node:path";
 import { ROUNDTABLE_HOME } from "../config.js";
 import { budgetOf } from "../dashboard/render.js";
-import { contextWindow, lookupPrice } from "../execution/pricing.js";
+import { contextWindow, estimateCost, lookupPrice } from "../execution/pricing.js";
 import { readRunnerInfo } from "../execution/runner-launch.js";
 import { listExecutions, openExecutionStore } from "../execution/store.js";
 import type { AgentUsage, BlackboardState, ExecutionHeader } from "../execution/types.js";
@@ -24,7 +24,7 @@ import { readHostFigures } from "../usage/statusline.js";
 import { day, parseLine, readLiveServers, usageDir, type LiveSession, type TableLine } from "../usage/table.js";
 import { addProv, costText } from "./format.js";
 import {
-  OBSERVE_LIMITS, type ObsCost, type ObsHost, type ObsQuota, type ObsRole, type ObsRollup, type ObsRow, type ObsSession,
+  OBSERVE_LIMITS, type ObsCost, type ObsHost, type ObsModelUse, type ObsQuota, type ObsRole, type ObsRollup, type ObsRow, type ObsSession,
   type ObsSessionKind, type ObsState, type ObsTask, type ObsTokens, type ObservabilitySnapshot, type Prov,
 } from "./types.js";
 
@@ -151,10 +151,43 @@ function savingsOf(provider: string | undefined, model: string | undefined, cach
 // Rows from ledger lines
 // ---------------------------------------------------------------------------
 
-interface RowAcc { key: string; label: string; role: ObsRole; provider?: string; model?: string; tokens: ObsTokens; money: Money; calls: number; modelMs: number; lastAt?: string; lastPrompt?: number; lastProvider?: string; lastModel?: string }
+interface UseAcc { provider?: string; model: string; tokens: ObsTokens; money: Money; calls: number }
+interface RowAcc { key: string; label: string; role: ObsRole; provider?: string; model?: string; tokens: ObsTokens; money: Money; calls: number; modelMs: number; lastAt?: string; lastPrompt?: number; lastProvider?: string; lastModel?: string; models: Map<string, UseAcc> }
 
 function newRow(key: string, label: string, role: ObsRole): RowAcc {
-  return { key, label, role, tokens: emptyTokens(), money: emptyMoney(), calls: 0, modelMs: 0 };
+  return { key, label, role, tokens: emptyTokens(), money: emptyMoney(), calls: 0, modelMs: 0, models: new Map() };
+}
+
+/** The row's bucket for one provider and model, so model and provider totals never borrow another model's use. */
+function useOf(r: RowAcc, provider: string | undefined, model: string): UseAcc {
+  const key = `${provider ?? ""}:${model}`;
+  let u = r.models.get(key);
+  if (!u) { u = { ...(provider && { provider }), model, tokens: emptyTokens(), money: emptyMoney(), calls: 0 }; r.models.set(key, u); }
+  return u;
+}
+
+type Counts = { input: number; cacheRead: number; cacheWrite: number; output: number; reasoning: number };
+
+/**
+ * Tokens of the classes a known price leaves unpriced (a null rate): priced at nothing, so they count
+ * as unpriced beside the partial cost. A cost the provider reported, or a local model, covers them all.
+ */
+function unpricedIn(provider: string | undefined, model: string | undefined, c: Counts, reported: boolean): number {
+  if (reported || !model || LOCAL_PROVIDERS.has(provider ?? "")) return 0;
+  const p = lookupPrice(model, { provider })?.price;
+  if (!p) return 0;
+  return (p.input === null ? c.input : 0) + (p.output === null ? c.output : 0) + (p.cache_read === null ? c.cacheRead : 0) + (p.cache_write === null ? c.cacheWrite : 0);
+}
+
+/** One call's tokens and money, added to the row and to its model's bucket. */
+function addUse(targets: Array<{ tokens: ObsTokens; money: Money; calls: number }>, counts: Counts, prov: Prov, money: { cur: string; amt: number; prov: Prov } | undefined, unpriced: number, saved?: { currency: string; amount: number }): void {
+  for (const t of targets) {
+    t.calls++;
+    addTokens(t.tokens, counts, prov);
+    if (money) addMoney(t.money, money.cur, money.amt, money.prov);
+    if (unpriced > 0) { t.money.unpricedTokens += unpriced; t.money.free = false; }
+    if (saved && saved.amount > 0) t.money.savings[saved.currency] = (t.money.savings[saved.currency] ?? 0) + saved.amount;
+  }
 }
 
 function addLine(r: RowAcc, line: TableLine): void {
@@ -165,18 +198,22 @@ function addLine(r: RowAcc, line: TableLine): void {
   if (line.model) r.lastModel = r.model = text(line.model);
   if (line.latency_ms) r.modelMs += finite(line.latency_ms);
   if (!t) return;
-  const counts = { input: finite(t.input), cacheRead: finite(t.cache_read), cacheWrite: finite(t.cache_write), output: finite(t.output), reasoning: finite(t.reasoning) };
+  const counts: Counts = { input: finite(t.input), cacheRead: finite(t.cache_read), cacheWrite: finite(t.cache_write), output: finite(t.output), reasoning: finite(t.reasoning) };
   const all = counts.input + counts.cacheRead + counts.cacheWrite + counts.output;
   if (!all) return;
-  r.calls++;
   r.lastPrompt = counts.input + counts.cacheRead + counts.cacheWrite;
-  addTokens(r.tokens, counts, line.tokens_prov ?? "estimated");
-  if (line.usd !== undefined) {
-    addMoney(r.money, "USD", finite(line.usd), line.usd_prov ?? "estimated");
-  } else if (line.cost) addMoney(r.money, line.cost.cur, finite(line.cost.amt), line.cost.prov);
-  else { r.money.unpricedTokens += all; r.money.free = false; }
-  const saved = savingsOf(line.provider, line.model, counts.cacheRead);
-  if (saved && saved.amount > 0) r.money.savings[saved.currency] = (r.money.savings[saved.currency] ?? 0) + saved.amount;
+  const money = line.usd !== undefined ? { cur: "USD", amt: finite(line.usd), prov: line.usd_prov ?? "estimated" as Prov }
+    : line.cost ? { cur: line.cost.cur, amt: finite(line.cost.amt), prov: line.cost.prov } : undefined;
+  const unpriced = money ? unpricedIn(line.provider, line.model, counts, line.usd_prov === "reported") : all;
+  const targets = [r, ...(line.model ? [useOf(r, line.provider ? text(line.provider) : undefined, text(line.model))] : [])];
+  addUse(targets, counts, line.tokens_prov ?? "estimated", money, unpriced, savingsOf(line.provider, line.model, counts.cacheRead));
+}
+
+function finishUses(r: RowAcc): ObsModelUse[] | undefined {
+  if (r.models.size < 2) return undefined;
+  const spend = (u: UseAcc) => Object.values(u.money.byCurrency).reduce((n, c) => n + c.amount, 0);
+  return [...r.models.values()].sort((a, b) => spend(b) - spend(a)).slice(0, 8)
+    .map((u) => ({ ...(u.provider && { provider: u.provider }), model: u.model, tokens: u.tokens, cost: costOf(u.money, u.tokens), calls: u.calls }));
 }
 
 function finishRow(r: RowAcc, state: ObsState, extra: Partial<ObsRow> = {}): ObsRow {
@@ -191,6 +228,7 @@ function finishRow(r: RowAcc, state: ObsState, extra: Partial<ObsRow> = {}): Obs
     ...(r.modelMs && { modelMs: r.modelMs }),
     ...(window && r.lastPrompt && { context: { used: r.lastPrompt, window, pct: Math.round((1000 * r.lastPrompt) / window) / 10 } }),
     ...(r.lastAt && { lastAt: r.lastAt }),
+    ...(finishUses(r) && { models: finishUses(r) }),
     ...extra,
   };
 }
@@ -299,27 +337,40 @@ function usageRow(key: string, label: string, role: ObsRole, u: AgentUsage | und
   for (const [model, m] of Object.entries(u.models ?? {})) {
     r.model = text(model);
     const t = m.tokens;
-    const counts = { input: finite(t.input), cacheRead: finite(t.cache_read), cacheWrite: finite(t.cache_write), output: finite(t.output), reasoning: finite(t.reasoning) };
-    for (const p of ["measured", "reported", "estimated"] as const) {
-      const share = finite(m.tokens_prov?.[p]);
-      if (share) r.tokens.prov[p] = (r.tokens.prov[p] ?? 0) + share;
-    }
-    r.tokens.input += counts.input; r.tokens.cacheRead += counts.cacheRead; r.tokens.cacheWrite += counts.cacheWrite; r.tokens.output += counts.output;
-    if (counts.reasoning) r.tokens.reasoning = (r.tokens.reasoning ?? 0) + counts.reasoning;
-    const usd = finite(m.usd?.measured) + finite(m.usd?.reported) + finite(m.usd?.estimated);
+    const counts: Counts = { input: finite(t.input), cacheRead: finite(t.cache_read), cacheWrite: finite(t.cache_write), output: finite(t.output), reasoning: finite(t.reasoning) };
     const all = counts.input + counts.cacheRead + counts.cacheWrite + counts.output;
-    if (usd > 0) for (const p of ["measured", "reported", "estimated"] as const) { if (finite(m.usd?.[p])) addMoney(r.money, "USD", finite(m.usd[p]), p); }
-    else if (all > 0 && !LOCAL_PROVIDERS.has(u.provider ?? "")) { r.money.unpricedTokens += all; r.money.free = false; }
+    if (!all) continue;
+    const bucket = useOf(r, u.provider ? text(u.provider) : undefined, text(model));
+    // Token provenance: the run's own split, or estimated when it kept none.
+    const provs = (["measured", "reported", "estimated"] as const).filter((p) => finite(m.tokens_prov?.[p]) > 0);
+    const prov: Prov = provs.length === 1 ? provs[0] : provs.includes("estimated") ? "estimated" : provs[0] ?? "estimated";
+    const usdBy = (["measured", "reported", "estimated"] as const).filter((p) => finite(m.usd?.[p]) > 0);
+    if (usdBy.length) {
+      // The tokens once, with the first money part; any other provenance parts beside it.
+      const unpriced = unpricedIn(u.provider, model, counts, usdBy.includes("reported") || usdBy.includes("measured"));
+      addUse([r, bucket], counts, prov, { cur: "USD", amt: finite(m.usd[usdBy[0]]), prov: usdBy[0] }, unpriced);
+      for (const p of usdBy.slice(1)) for (const x of [r, bucket]) addMoney(x.money, "USD", finite(m.usd[p]), p);
+    } else if (LOCAL_PROVIDERS.has(u.provider ?? "")) {
+      addUse([r, bucket], counts, prov, undefined, 0);
+    } else {
+      // Heads-down budgets are in USD: a price in another currency is shown in that currency here.
+      const native = estimateCost(model, { inputTokens: counts.input, outputTokens: counts.output, cacheReadTokens: counts.cacheRead, cacheWriteTokens: counts.cacheWrite }, { provider: u.provider });
+      const priced = native.known && native.amount > 0 ? { cur: native.currency, amt: native.amount, prov: "estimated" as Prov } : undefined;
+      addUse([r, bucket], counts, prov, priced, priced ? unpricedIn(u.provider, model, counts, false) : all);
+    }
     const saved = savingsOf(u.provider, model, counts.cacheRead);
-    if (saved && saved.amount > 0) r.money.savings[saved.currency] = (r.money.savings[saved.currency] ?? 0) + saved.amount;
-    if (all) r.calls++;
+    if (saved && saved.amount > 0) for (const x of [r, bucket]) x.money.savings[saved.currency] = (x.money.savings[saved.currency] ?? 0) + saved.amount;
   }
   return r;
 }
 
 async function headsDownSessions(headers: ExecutionHeader[], o: Required<Pick<CollectOptions, "now" | "finishedWindowMs">>): Promise<ObsSession[]> {
   const out: ObsSession[] = [];
-  for (const h of [...headers].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 8)) {
+  // Runs whose runner is alive come first, so newer finished runs never push an active one out of view.
+  const recent = [...headers].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 64);
+  const alive = (h: ExecutionHeader) => { const r = readRunnerInfo(h.id); return !!r && !r.stoppedAt && o.now - Date.parse(r.heartbeatAt) < 10 * 60_000; };
+  const active = recent.filter(alive);
+  for (const h of [...active, ...recent.filter((h) => !active.includes(h))].slice(0, Math.max(8, active.length))) {
     const s = await stateOf(h.id);
     if (!s) continue;
     const runner = readRunnerInfo(h.id);
@@ -393,6 +444,16 @@ function rollup(groups: Map<string, { label: string; rows: ObsRow[] }>): ObsRoll
     return { key: text(key), label: text(g.label), tokens: totals.tokens, cost: totals.cost, calls: g.rows.reduce((n, r) => n + r.calls, 0) };
   }).sort((a, b) => sortCost(b) - sortCost(a)).slice(0, OBSERVE_LIMITS.rollups);
 }
+/** Rollups of per-model use, keyed and labelled by the given functions. */
+function useRollup(uses: ObsModelUse[], keyOf: (u: ObsModelUse) => string, labelOf: (u: ObsModelUse) => string): ObsRollup[] {
+  const groups = new Map<string, { label: string; rows: ObsRow[] }>();
+  for (const u of uses) {
+    const key = keyOf(u);
+    if (!groups.has(key)) groups.set(key, { label: labelOf(u), rows: [] });
+    groups.get(key)!.rows.push({ key, label: u.model, role: "seat", state: "idle", tokens: u.tokens, cost: u.cost, calls: u.calls });
+  }
+  return rollup(groups);
+}
 const sortCost = (r: ObsRollup) => Object.values(r.cost.byCurrency).reduce((n, c) => n + c.amount, 0) + (r.tokens.input + r.tokens.output) / 1e9;
 
 let memo: { key: string; at: number; snapshot: ObservabilitySnapshot } | undefined;
@@ -440,6 +501,8 @@ export async function collectObservability(opts: CollectOptions = {}): Promise<O
       for (const x of rows) { const k = keyOf(x); if (!k) continue; if (!m.has(k)) m.set(k, { label: labelOf(x), rows: [] }); m.get(k)!.rows.push(x.r); }
       return m;
     };
+    // Model and provider totals come from each row's per-model use, never from its last model alone.
+    const uses: ObsModelUse[] = rows.flatMap(({ r }) => r.models?.length ? r.models : r.model ? [{ ...(r.provider && { provider: r.provider }), model: r.model, tokens: r.tokens, cost: r.cost, calls: r.calls }] : []);
     const tasks = list.flatMap((s) => (s.tasks ?? []).map((t) => ({ key: t.id, label: s.kind === "heads-down" ? t.title : `${s.kind} ${t.title}`, tokens: t.tokens, cost: t.cost, calls: 0 })));
     const localRows = rows.filter(({ r }) => r.local).map(({ r }) => r);
     const localTotals = sumRows(localRows);
@@ -453,8 +516,8 @@ export async function collectObservability(opts: CollectOptions = {}): Promise<O
       rollups: {
         byAgent: rollup(by(({ s, r }) => `${s.id}/${r.key}`, ({ s, r }) => `${r.label} · ${s.kind}`)),
         byTask: tasks.sort((a, b) => sortCost(b) - sortCost(a)).slice(0, OBSERVE_LIMITS.rollups),
-        byModel: rollup(by(({ r }) => (r.model ? `${r.provider ?? ""}:${r.model}` : undefined), ({ r }) => r.model ?? "")),
-        byProvider: rollup(by(({ r }) => r.provider, ({ r }) => r.provider ?? "")),
+        byModel: useRollup(uses, (u) => `${u.provider ?? ""}:${u.model}`, (u) => u.model),
+        byProvider: useRollup(uses.filter((u) => u.provider), (u) => u.provider!, (u) => u.provider!),
         local: { key: "local", label: "local models", tokens: localTotals.tokens, cost: localTotals.cost, calls: localRows.reduce((n, r) => n + r.calls, 0) },
       },
       totals: sumRows(rows.map(({ r }) => r)),

@@ -9,7 +9,7 @@
 import { clean } from "../table/text.js";
 import type { Seat, TableEvent, TableObserver } from "../table/events.js";
 import { inflightCalls } from "../usage/session-scope.js";
-import { collectObservability } from "./collect.js";
+import { clearObservabilityMemo, collectObservability } from "./collect.js";
 import { costText } from "./format.js";
 import type { PanelView } from "./terminal-panel.js";
 import type { ObsCost, ObsMoney, ObsRow, ObsSession, ObsSessionKind, ObsTokens } from "./types.js";
@@ -21,8 +21,8 @@ const KIND: Record<string, ObsSessionKind> = { duel: "duel", casting: "casting",
 export interface CliPanelModel {
   /** Feed every table event to it (fan it out beside the terminal observer). */
   observer: TableObserver;
-  /** Read the latest figures; call every second and once more before the last frame. */
-  refresh(): Promise<void>;
+  /** Read the latest figures; call every second, and with `fresh` before the last frame. */
+  refresh(fresh?: boolean): Promise<void>;
   /** What the panel draws now. */
   view(): PanelView;
 }
@@ -76,8 +76,10 @@ export function createCliPanelModel(o: { home?: string; now?: () => number } = {
       else if (event.type === "usage") usage = event;
       else if (event.type === "end") { ended = true; aborted = !!event.aborted; }
     } },
-    async refresh() {
+    async refresh(fresh = false) {
       if (!id) return;
+      // The last frame must include the last call, never a snapshot memoized just before it.
+      if (fresh) clearObservabilityMemo();
       try {
         const snap = await collectObservability({ scope: "session", sessionId: id, ...(o.home && { home: o.home }), now: now() });
         latest = { session: snap.sessions[0], view: { quotas: snap.quotas, missing: snap.pricing.missing, ...(snap.pricing.hint && { hint: snap.pricing.hint }) } };
@@ -136,7 +138,7 @@ export async function attachCliPanel(o: { output: import("../table/terminal.js")
     if (finished) return;
     finished = true;
     if (refresher) clearInterval(refresher);
-    await model.refresh();
+    await model.refresh(true);
     pinned?.finalize();
   };
   const { fanout } = await import("../table/events.js");

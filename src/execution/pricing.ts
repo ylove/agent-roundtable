@@ -1,18 +1,15 @@
 // ============================================================================
-// Pricing: USD per million tokens by model id, overridable with ROUNDTABLE_PRICING_FILE
-//
-// The built-in table holds Anthropic first-party API list prices from the claude-api skill's model
-// table (2026-10-06), cross-checked against the platform pricing page (2026-10-15): base input,
-// output, cache hits, and 5-minute cache writes. Where the two differ the skill's figure stands
-// (Sonnet 5.5 cache hits: $0.20 in the skill, $0.10 on the page); it is the higher, so budgets err
-// on the safe side. 1-hour
-// cache writes (2x input) are not distinguished, because TokenUsage has one cacheWriteTokens
-// count. A null price is unknown: tokens of that class make the estimate `estimated: true`.
-// Partner platforms (Bedrock, Vertex AI) price separately; override the table for them.
+// Pricing in each model's currency per million tokens, with layered file overrides.
+// Null rates remain unknown. USD caps and budgets never convert other currencies.
 // ============================================================================
 
+import { PROVIDER_IDS } from "../provider-ids.js";
+import { join } from "node:path";
+import { userConfigHome } from "../user-config.js";
+import { BUILTIN_PRICING } from "./pricing-data.js";
+import { readFetchedCache } from "./pricing-cache.js";
 import { closeSync } from "node:fs";
-import { openRegularFile, readDescriptor, RegularFileError } from "../security/fs-safe.js";
+import { openRegularFile, readDescriptor } from "../security/fs-safe.js";
 import type { TokenUsage } from "./types.js";
 import { endpointFingerprint } from "../providers/health.js";
 
@@ -28,54 +25,16 @@ export interface PriceRates {
 }
 
 export interface ModelPrice extends PriceRates {
+  currency?: string;
+  context?: number;
   /** Rates for a request whose prompt (input + cache reads + cache writes) exceeds above_tokens. */
   long?: PriceRates & { above_tokens: number };
 }
 
 export type PricingTable = Readonly<Record<string, ModelPrice>>;
 
-const rates = (input: number, output: number, cache_read: number, cache_write: number): ModelPrice => ({
-  input,
-  output,
-  cache_read,
-  cache_write,
-});
-
 const UNKNOWN: ModelPrice = { input: null, output: null, cache_read: null, cache_write: null };
-
-const OPUS_4X = rates(5, 25, 0.5, 6.25);
-const OPUS_4_LEGACY = rates(15, 75, 1.5, 18.75);
-const SONNET_4X = rates(3, 15, 0.3, 3.75);
-
-export const BUILTIN_PRICING: PricingTable = Object.freeze({
-  "claude-fable-5-1": rates(10, 50, 0.25, 12.5),
-  "claude-mythos-5-1": rates(10, 50, 0.25, 12.5),
-  "claude-fable-5": rates(10, 50, 1, 12.5),
-  "claude-mythos-5": rates(10, 50, 1, 12.5),
-  "claude-opus-5-5": rates(4, 20, 0.2, 5),
-  "claude-opus-5": rates(5, 25, 0.5, 6.25),
-  "claude-opus-4-8": OPUS_4X,
-  "claude-opus-4-7": OPUS_4X,
-  "claude-opus-4-6": OPUS_4X,
-  "claude-opus-4-5": OPUS_4X,
-  "claude-opus-4-1": OPUS_4_LEGACY,
-  "claude-opus-4-0": OPUS_4_LEGACY,
-  "claude-opus-4": OPUS_4_LEGACY,
-  "claude-sonnet-5-5": rates(2, 10, 0.2, 2.5),
-  "claude-sonnet-5": rates(2, 10, 0.2, 2.5),
-  "claude-sonnet-4-6": SONNET_4X,
-  "claude-sonnet-4-5": SONNET_4X,
-  "claude-sonnet-4-0": SONNET_4X,
-  "claude-sonnet-4": SONNET_4X,
-  "claude-haiku-5-5": { ...rates(0.1, 0.5, 0.01, 0.125), long: { above_tokens: 100_000, ...rates(0.5, 2.5, 0.05, 0.625) } },
-  "claude-haiku-4-5": rates(1, 5, 0.1, 1.25),
-  "claude-3-5-haiku": rates(0.8, 4, 0.08, 1),
-  // Default models of the other providers (src/config.ts): no published price is recorded here.
-  "gpt-5.6-luna": UNKNOWN,
-  "zai-org/GLM-5.3": UNKNOWN,
-  "qwen/qwen3-235b-a22b-instruct-2507": UNKNOWN,
-  "qwen3:14b": UNKNOWN,
-});
+export { BUILTIN_PRICING } from "./pricing-data.js";
 
 /** Providers that bill nothing per token (local inference). */
 const FREE_PROVIDERS: ReadonlySet<string> = new Set(["ollama"]);
@@ -127,7 +86,7 @@ function parseRates(where: string, v: Record<string, unknown>, extra: readonly s
 
 /**
  * Validate a pricing file: `{"<model id>": {"input": n|null, "output": n|null, "cache_read"?: n|null,
- * "cache_write"?: n|null, "long"?: {"above_tokens": n, ...rates}}}`, USD per million tokens.
+ * "cache_write"?: n|null, "long"?: {"above_tokens": n, ...rates}}}`, per million tokens.
  */
 export function parsePricing(text: string, source = PRICING_FILE_ENV): Record<string, ModelPrice> {
   let data: unknown;
@@ -140,9 +99,17 @@ export function parsePricing(text: string, source = PRICING_FILE_ENV): Record<st
   const out: Record<string, ModelPrice> = {};
   for (const [model, v] of Object.entries(data)) {
     const where = `${source}: ${JSON.stringify(model)}`;
-    if (!model.trim() || model.length > 200) throw new Error(`${where}: model ids must be 1-200 characters`);
+    if (!model.trim() || (PROVIDER_IDS.some(p => model.startsWith(`${p}:`)) ? model.slice(model.indexOf(":") + 1).length > 200 : model.length > 200)) throw new Error(`${where}: model ids must be 1-200 characters`);
     if (!isRecord(v)) throw new Error(`${where}: expected an object of prices`);
-    const price: ModelPrice = parseRates(where, v, ["long"]);
+    const price: ModelPrice = parseRates(where, v, ["long", "currency", "context"]);
+    if (v.currency !== undefined) {
+      if (typeof v.currency !== "string" || !/^[A-Z]{3}$/.test(v.currency)) throw new Error(`${where}.currency: must be an ISO currency code`);
+      price.currency = v.currency;
+    }
+    if (v.context !== undefined) {
+      if (typeof v.context !== "number" || !Number.isInteger(v.context) || v.context <= 0 || v.context > 100000000) throw new Error(`${where}.context: must be a positive integer at most 100000000`);
+      price.context = v.context;
+    }
     if (v.long !== undefined) {
       if (!isRecord(v.long)) throw new Error(`${where}.long: expected an object`);
       const above = v.long.above_tokens;
@@ -156,32 +123,63 @@ export function parsePricing(text: string, source = PRICING_FILE_ENV): Record<st
   return out;
 }
 
-let cache: { key: string; table: PricingTable } | undefined;
-
-/** The built-in table with ROUNDTABLE_PRICING_FILE merged over it (re-read when the file changes); throws on an invalid file. */
+export type PriceSource = "builtin" | "fetched" | "user" | "env";
+let warnedUser = false;
+const fileCache = new Map<string, { key: string; models: Record<string, ModelPrice> }>();
+export function readUserPricing(env: NodeJS.ProcessEnv = process.env, strict = false): Record<string, ModelPrice> {
+  try { return readPriceFile(join(userConfigHome(env), "pricing.json"), true); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
+    if (strict) throw new Error("User pricing file is unsafe or invalid; refusing to replace it.");
+    if (!warnedUser) { warnedUser = true; console.error("[Pricing] Ignoring unsafe or invalid user pricing file."); }
+    return {};
+  }
+}
+function readPriceFile(file: string, owned = false): Record<string, ModelPrice> {
+  const { fd, stat } = openRegularFile(file, { maxBytes: MAX_PRICING_FILE_BYTES, noFollow: owned });
+  try {
+    if (owned && ((typeof process.getuid === "function" && stat.uid !== process.getuid()) || (stat.mode & 0o022))) throw new Error("Unsafe permissions");
+    const key = `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}:${stat.ino}`;
+    const cached = fileCache.get(file);
+    if (cached?.key === key) return cached.models;
+    const models = parsePricing(readDescriptor(fd, MAX_PRICING_FILE_BYTES).toString("utf8"), owned ? "user pricing" : `${PRICING_FILE_ENV} ${file}`);
+    fileCache.set(file, { key, models });
+    return models;
+  } finally { closeSync(fd); }
+}
+let effective: { layers: PricingTable[]; table: PricingTable } | undefined;
+const tableSources = new WeakMap<PricingTable, Record<string, PriceSource>>();
+/** How long a combined table is reused before its files are checked again; prices change rarely, lookups often. */
+export const PRICING_RECHECK_MS = 1000;
+let memo: { key: string; at: number; table: PricingTable } | undefined;
+/** Forget the combined table, so the next lookup reads the price files again (after `roundtable pricing set`, in tests). */
+export function clearPricingMemo(): void { memo = undefined; }
 export function loadPricing(env: NodeJS.ProcessEnv = process.env): PricingTable {
+  const memoKey = `${userConfigHome(env)}\0${env[PRICING_FILE_ENV]?.trim() ?? ""}`;
+  const now = Date.now();
+  if (memo && memo.key === memoKey && now - memo.at < PRICING_RECHECK_MS) return memo.table;
+  const table = combinePricing(env);
+  memo = { key: memoKey, at: now, table };
+  return table;
+}
+function combinePricing(env: NodeJS.ProcessEnv): PricingTable {
+  const fetched = Object.assign({}, ...["openrouter", "together"].map(source => readFetchedCache(source, env)?.models ?? {}));
+  const user = readUserPricing(env);
   const file = env[PRICING_FILE_ENV]?.trim();
-  if (!file) return BUILTIN_PRICING;
-  // One descriptor: the type, size and contents checked are those of the same open file.
-  let opened;
-  try {
-    opened = openRegularFile(file, { maxBytes: MAX_PRICING_FILE_BYTES });
-  } catch (err) {
-    if (err instanceof RegularFileError) {
-      throw new Error(`${PRICING_FILE_ENV} ${file}: ${err.code === "ENOTREG" ? "not a regular file" : "larger than 1 MB"}`);
-    }
-    throw new Error(`${PRICING_FILE_ENV} ${file}: ${(err as NodeJS.ErrnoException).code ?? (err as Error).message}`);
+  let override = {};
+  if (file) {
+    try { override = readPriceFile(file); }
+    catch (e) { throw new Error(`${PRICING_FILE_ENV} ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`); }
   }
-  try {
-    const { fd, stat: st } = opened;
-    const key = `${file}\0${st.mtimeMs}\0${st.size}`;
-    if (cache?.key === key) return cache.table;
-    const table = Object.freeze({ ...BUILTIN_PRICING, ...parsePricing(readDescriptor(fd, MAX_PRICING_FILE_BYTES).toString("utf8"), `${PRICING_FILE_ENV} ${file}`) });
-    cache = { key, table };
-    return table;
-  } finally {
-    closeSync(opened.fd);
-  }
+  const layers = [BUILTIN_PRICING, fetched, user, override];
+  if (effective && layers.every((layer, i) => JSON.stringify(layer) === JSON.stringify(effective!.layers[i]))) return effective.table;
+  if (layers.slice(1).every(layer => !Object.keys(layer).length)) return BUILTIN_PRICING;
+  const table: PricingTable = Object.freeze({ ...BUILTIN_PRICING, ...fetched, ...user, ...override });
+  const sources: Record<string, PriceSource> = Object.create(null);
+  layers.forEach((layer, i) => { for (const key of Object.keys(layer)) sources[key] = (["builtin", "fetched", "user", "env"] as const)[i]; });
+  tableSources.set(table, sources);
+  effective = { layers, table };
+  return table;
 }
 
 // ---------------------------------------------------------------------------
@@ -222,16 +220,18 @@ export function estimateUsd(
   opts: PricingContext & { provider?: string; table?: PricingTable } = {}
 ): UsdEstimate {
   if (isFreeProvider(opts.provider, opts)) return { usd: 0, estimated: false };
-  const price = priceFor(model, opts.table ?? loadPricing());
+  const price = opts.table ? findPrice(model, opts.table, opts.provider)?.price : lookupPrice(model, opts)?.price;
+  // Non-USD spend remains unpriced for USD caps, budgets and routing.
+  const usdPrice = !price?.currency || price.currency === "USD" ? price : undefined;
   const counts: Record<(typeof RATE_KEYS)[number], number> = {
     input: tokens.inputTokens || 0,
     output: tokens.outputTokens || 0,
     cache_read: tokens.cacheReadTokens || 0,
     cache_write: tokens.cacheWriteTokens || 0,
   };
-  if (!price) return { usd: 0, estimated: Object.values(counts).some((n) => n > 0) };
+  if (!usdPrice) return { usd: 0, estimated: Object.values(counts).some((n) => n > 0) };
   const prompt = counts.input + counts.cache_read + counts.cache_write;
-  const r: PriceRates = price.long && prompt > price.long.above_tokens ? price.long : price;
+  const r: PriceRates = usdPrice.long && prompt > usdPrice.long.above_tokens ? usdPrice.long : usdPrice;
   let usd = 0;
   let estimated = false;
   for (const k of RATE_KEYS) {
@@ -241,4 +241,36 @@ export function estimateUsd(
     else usd += (counts[k] * rate) / 1_000_000;
   }
   return { usd: Math.round(usd * 1e9) / 1e9, estimated };
+}
+
+function findPrice(model: string, table: PricingTable, provider?: string): { price: ModelPrice; key: string; source: PriceSource } | undefined {
+  const bare = candidates(model);
+  for (const key of [...(provider ? bare.map(c => `${provider}:${c}`) : []), ...bare]) {
+    if (Object.hasOwn(table, key)) return { price: table[key], key, source: tableSources.get(table)?.[key] ?? "builtin" };
+  }
+  return undefined;
+}
+export function lookupPrice(model: string, ctx: { provider?: string } = {}) { return findPrice(model, loadPricing(), ctx.provider); }
+export function contextWindow(model: string, ctx: { provider?: string } = {}): number | undefined { return lookupPrice(model, ctx)?.price.context; }
+export interface CostEstimate {
+  currency: string;
+  amount: number;
+  estimated: boolean;
+  free: boolean;
+  known: boolean;
+  source?: PriceSource;
+}
+export function estimateCost(model: string, tokens: TokenUsage & { reasoningTokens?: number }, ctx: { provider?: string; endpoint?: string | null } = {}): CostEstimate {
+  if (isFreeProvider(ctx.provider, ctx)) return { currency: "USD", amount: 0, estimated: false, free: true, known: true };
+  const found = lookupPrice(model, ctx);
+  const price = found?.price;
+  const counts = [tokens.inputTokens || 0, tokens.outputTokens || 0, tokens.cacheReadTokens || 0, tokens.cacheWriteTokens || 0];
+  const r = price?.long && counts[0] + counts[2] + counts[3] > price.long.above_tokens ? price.long : price;
+  let amount = 0, estimated = false;
+  RATE_KEYS.forEach((key, i) => {
+    if (counts[i] <= 0) return;
+    if (r?.[key] == null) estimated = true;
+    else amount += counts[i] * r[key]! / 1000000;
+  });
+  return { currency: price?.currency ?? "USD", amount: Math.round(amount * 1e9) / 1e9, estimated, free: !!r && RATE_KEYS.every(key => r[key] === 0), known: !!r && RATE_KEYS.some(key => r[key] !== null), ...(found ? { source: found.source } : {}) };
 }

@@ -122,3 +122,48 @@ test("the observe tool returns the redacted snapshot, answers unchanged for its 
   const refused = await handleToolCall("observe", { since: "../etc" });
   assert.equal(refused.isError, true, "arguments are validated against the schema");
 });
+
+test("an agent using two models is counted under each model and provider, and a partly priced model keeps its unpriced tokens", async (t) => {
+  const home = freshHome();
+  const dir = freshHome();
+  const file = join(dir, "pricing.json");
+  writeFileSync(file, JSON.stringify({ "partial-model": { input: 1, output: 2, cache_read: null, cache_write: null } }));
+  const before = process.env.ROUNDTABLE_PRICING_FILE;
+  process.env.ROUNDTABLE_PRICING_FILE = file;
+  clearPricingMemo();
+  t.after(() => { if (before === undefined) delete process.env.ROUNDTABLE_PRICING_FILE; else process.env.ROUNDTABLE_PRICING_FILE = before; clearPricingMemo(); });
+  const session = "meeting-multi000";
+  appendTableLine(line({ session, agent: "ada", provider: "anthropic", model: "claude-sonnet-5-5", tokens: { input: 1000, output: 100, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 0.003, usd_prov: "estimated" }), home);
+  appendTableLine(line({ session, agent: "ada", provider: "openai", model: "gpt-5.6-luna", tokens: { input: 2000, output: 200, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 0.0006, usd_prov: "estimated" }), home);
+  appendTableLine(line({ session, agent: "bo", provider: "openai_compatible", model: "partial-model", tokens: { input: 1000, output: 100, cache_read: 0, cache_write: 700 }, tokens_prov: "measured", usd: 0.0012, usd_prov: "estimated" }), home);
+  clearObservabilityMemo();
+  const snap = await collectObservability({ home, now });
+  const ada = snap.sessions[0].rows.find((r) => r.key === "ada");
+  assert.deepEqual(ada.models.map((m) => [m.model, m.tokens.input]), [["claude-sonnet-5-5", 1000], ["gpt-5.6-luna", 2000]]);
+  const byModel = Object.fromEntries(snap.rollups.byModel.map((r) => [r.label, r.tokens.input]));
+  assert.equal(byModel["claude-sonnet-5-5"], 1000, "the first model keeps its own use");
+  assert.equal(byModel["gpt-5.6-luna"], 2000);
+  const byProvider = Object.fromEntries(snap.rollups.byProvider.map((r) => [r.label, r.tokens.input]));
+  assert.equal(byProvider.anthropic, 1000);
+  assert.equal(byProvider.openai, 2000);
+  const bo = snap.sessions[0].rows.find((r) => r.key === "bo");
+  assert.equal(bo.cost.unpricedTokens, 700, "cache writes with no price are not hidden by the priced part");
+  assert.match(bo.cost.text, /^\$0\.0012 \+ \$ -- \(700 tok\)$/);
+  assert.ok(snap.pricing.missing.some((m) => m.model === "partial-model"));
+});
+
+test("the terminal panel's last refresh includes a call made inside the memo window", async () => {
+  const { createCliPanelModel } = await import("../../dist/observe/cli-panel.js");
+  const home = freshHome();
+  const session = "meeting-final000";
+  const model = createCliPanelModel({ home, now: () => now });
+  model.observer.onEvent({ type: "start", id: session, topic: "t", mode: "meeting", seats: [{ id: "ada", name: "ada", provider: "anthropic", model: "claude-sonnet-5-5" }], startedAt: iso(1000) });
+  appendTableLine(line({ session, agent: "ada", provider: "anthropic", model: "claude-sonnet-5-5", tokens: { input: 100, output: 10, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 1, usd_prov: "estimated" }), home);
+  clearObservabilityMemo();
+  await model.refresh();
+  appendTableLine(line({ session, agent: "ada", provider: "anthropic", model: "claude-sonnet-5-5", tokens: { input: 100, output: 10, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 1, usd_prov: "estimated" }), home);
+  await model.refresh();
+  assert.equal(model.view().session.totals.cost.text, "$1.00", "an ordinary refresh may reuse the memoized snapshot");
+  await model.refresh(true);
+  assert.equal(model.view().session.totals.cost.text, "$2.00", "the final refresh reads fresh figures");
+});

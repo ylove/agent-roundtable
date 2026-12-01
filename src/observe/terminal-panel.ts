@@ -216,14 +216,11 @@ export function createStickyPanel(o: StickyPanelOptions): StickyPanel {
     if (finished) { to.write(chunk); return; }
     const text = String(chunk);
     if (!text) return;
+    // Text for a stream that is not this terminal (stderr redirected to a file) leaves the screen as it is.
+    if (to !== out && !shared) { to.write(text); return; }
     const before = erase();
     atLineStart = text.endsWith("\n") || (atLineStart && text === "");
-    if (to === out || shared) frame(before + text + (atLineStart ? draw() : ""));
-    else {
-      if (before) frame(before);
-      to.write(text);
-      if (atLineStart) frame(draw());
-    }
+    frame(before + text + (atLineStart ? draw() : ""));
   };
 
   const tick = setInterval(() => { if (!finished && atLineStart) frame(erase() + draw()); }, o.intervalMs ?? 1000);

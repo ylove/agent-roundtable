@@ -121,14 +121,20 @@ export const register: Register = (on) => {
     } catch {
       // Watching is best effort.
     }
-    const ran = await next(e)
+    let text = ''
     try {
-      toolFinished(pane.watch, call, 'text' in ran && typeof ran.text === 'string' ? ran.text : '', Date.now())
-      void poll($)
-    } catch {
-      // Watching is best effort.
+      const ran = await next(e)
+      if ('text' in ran && typeof ran.text === 'string') text = ran.text
+      return ran
+    } finally {
+      // Settled whether the call succeeded, failed or threw, so the pane can still close.
+      try {
+        toolFinished(pane.watch, call, text, Date.now())
+        void poll($)
+      } catch {
+        // Watching is best effort.
+      }
     }
-    return ran
   })
 
   on('ui.close', async ($, e, next) => {

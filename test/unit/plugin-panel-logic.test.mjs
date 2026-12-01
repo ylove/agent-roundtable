@@ -101,3 +101,13 @@ test("pane lines fit the pane width for every tab and show live cost first", asy
   assert.deepEqual(L.paneLines(undefined, undefined, "live", 30, now), [{ text: "Waiting for Roundtable…", tone: "dim" }]);
   assert.equal(L.cut("a\x1b[31mb‮c", 10), "a [31mb c", "control and bidi characters are blanked");
 });
+
+test("a start that fails with no session to follow lets the pane close after the linger", () => {
+  const w = L.newWatch(); w.openedBy = "auto";
+  const call = L.roundtableTool("mcp__roundtable__start_meeting");
+  L.toolStarted(w, call, 0);
+  assert.equal(L.shouldAutoClose(w, true, 60_000, 10_000), false, "in flight");
+  L.toolFinished(w, call, "Error: provider unavailable", 1000);
+  assert.equal(L.allDone(w), true);
+  assert.equal(L.shouldAutoClose(w, true, 12_000, 10_000), true);
+});

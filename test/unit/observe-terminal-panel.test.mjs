@@ -105,7 +105,7 @@ test("a narrow terminal, many agents and a long label stay within bounds", () =>
   assert.equal(fit("abcdefghij", 5), "abcd…");
 });
 
-test("the panel is drawn only on a real terminal, and a summary is printed otherwise", () => {
+test("panelWanted draws only on a real terminal, and panelSummary renders without colour", () => {
   assert.equal(panelWanted(undefined, { isTTY: true }, {}, false), true);
   assert.equal(panelWanted(undefined, { isTTY: false }, {}, false), false);
   assert.equal(panelWanted(undefined, { isTTY: true }, { CI: "1" }, false), false);
@@ -116,4 +116,20 @@ test("the panel is drawn only on a real terminal, and a summary is printed other
   const summary = panelSummary(view);
   assert.match(summary, /^─ Roundtable · duel/);
   assert.doesNotMatch(summary, /\x1b/);
+});
+
+test("a stderr redirected away from the terminal never moves the panel or a pending prompt", () => {
+  const t = terminal(80, 30);
+  let errText = "";
+  const err = { isTTY: false, write: (s) => { errText += s; } };
+  const p = createStickyPanel({ stdout: t.stream, stderr: err, render: (w, h) => renderPanelLines(view, { width: w, maxRows: h, now }), intervalMs: 60_000 });
+  p.stdout.write("Judges are split.\n");
+  p.stdout.write("prompt: ");
+  p.stderr.write("warning\n");
+  assert.equal(errText, "warning\n");
+  assert.equal(titles(t.screen()), 0, "no panel drawn after the unfinished prompt");
+  assert.equal(t.screen()[1], "prompt:");
+  p.stdout.write("A\n");
+  assert.equal(titles(t.screen()), 1);
+  p.finalize();
 });

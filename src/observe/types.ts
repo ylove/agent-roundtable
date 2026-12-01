@@ -52,6 +52,15 @@ export interface ObsTotals {
 export type ObsRole = "seat" | "worker" | "orchestrator" | "runner" | "host" | "command";
 export type ObsState = "working" | "idle" | "done" | "stopped" | "failed";
 
+/** What one agent used of one model. */
+export interface ObsModelUse {
+  provider?: string;
+  model: string;
+  tokens: ObsTokens;
+  cost: ObsCost;
+  calls: number;
+}
+
 /** One agent (or the runner, the host, or a task's shell commands) and what it has used. */
 export interface ObsRow {
   /** Stable within the session: the seat, worker or bucket id. */
@@ -76,6 +85,8 @@ export interface ObsRow {
   /** The last call's prompt size against the model's context window, where both are known. */
   context?: { used: number; window: number; pct: number };
   lastAt?: string;
+  /** Its use by model, when it used more than one (at most 8, costliest first); model rollups count these. */
+  models?: ObsModelUse[];
 }
 
 /** Shell commands a heads-down task ran in its sandbox, kept apart from its agents. */

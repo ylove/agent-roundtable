@@ -184,8 +184,9 @@ export function createStickyPanel(o: StickyPanelOptions): StickyPanel {
   const out = o.stdout;
   const err = o.stderr;
   const shared = !!err?.isTTY && !!out.isTTY;
-  const cols = () => Math.max(20, out.columns ?? 80);
-  const maxRows = () => Math.max(6, Math.min(14, Math.floor((out.rows ?? 24) * 0.4)));
+  // A terminal that reports no width (0, as some pseudo-terminals do) is taken as 80 columns.
+  const cols = () => Math.max(20, out.columns || 80);
+  const maxRows = () => Math.max(6, Math.min(14, Math.floor((out.rows || 24) * 0.4)));
   let drawn: string[] = [];
   let atLineStart = true;
   let finished = false;

@@ -43,7 +43,8 @@ export async function runUsage(flags: Record<string, string | true>, env: NodeJS
   const tty = process.stdout.isTTY === true;
   const cols = Math.min(process.stdout.columns ?? defaultCols(env), 160);
   const once = async (): Promise<string> => {
-    const host = readHostFigures();
+    const saved = readHostFigures(undefined, undefined, 30 * 60_000);
+    const host = saved && !saved.stale ? saved : undefined;
     const view = await collectUsage({ ...(host && { host }) });
     return flags.json ? JSON.stringify(view) : renderReport(view, { color: tty && colorAllowed(env), cols });
   };

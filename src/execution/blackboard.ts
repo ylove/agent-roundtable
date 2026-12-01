@@ -57,7 +57,7 @@ import {
  * 11: WS27 bounded swarms, durable batches, fan-in and cascading cancellation.
  * 12: Failed or cancelled subtasks cancel transitive dependent siblings.
  */
-export const REDUCER_VERSION = 12;
+export const REDUCER_VERSION = 13;
 
 /** Inputs apply cannot read from the event: the contract named by a contract.frozen/amended blob. */
 export interface Resolved {
@@ -184,6 +184,12 @@ const round9 = (n: number): number => Math.round(n * 1e9) / 1e9;
 /** budget.by_agent_usage: the record's tokens and money under its agent (else "[<source>]") and model, by provenance. */
 function recordAgentUsage(s: BlackboardState, ts: string, p: EventPayloads["budget.usage_recorded"], sign = 1): void {
   const prov = usageProvenance(p);
+  if (p.task !== undefined) {
+    const tasks = (s.budget.by_task_usage ??= {});
+    const task = own(tasks, p.task) ?? put(tasks, p.task, { models: {}, last_at: ts });
+    task.last_at = ts;
+    recordModelUsage(task, p, prov, sign);
+  }
   const key = p.agent ?? `[${p.source}]`;
   const byAgent = (s.budget.by_agent_usage ??= {});
   const u = own(byAgent, key) ?? put(byAgent, key, { models: {}, last_at: ts });
@@ -207,6 +213,7 @@ function recordModelUsage(u: AgentUsage, p: EventPayloads["budget.usage_recorded
   m.tokens.output += sign * t.outputTokens;
   m.tokens.cache_read += sign * (t.cacheReadTokens ?? 0);
   m.tokens.cache_write += sign * (t.cacheWriteTokens ?? 0);
+  if (t.reasoningTokens !== undefined) m.tokens.reasoning = (m.tokens.reasoning ?? 0) + sign * t.reasoningTokens;
   m.tokens_prov[prov.tokens] += sign * (t.inputTokens + t.outputTokens + (t.cacheReadTokens ?? 0) + (t.cacheWriteTokens ?? 0));
   m.usd[prov.usd] = round9(m.usd[prov.usd] + sign * p.usd);
   if (sign < 0 && Object.values(m.tokens).every((n) => n === 0) && Object.values(m.usd).every((n) => n === 0)) delete u.models[p.model];
@@ -836,7 +843,14 @@ const HANDLERS: Handlers = {
     const cur = own(s.checks[p.scope], key);
     put(s.checks[p.scope], key, { streak: 0, since_patch_seq: 0, ...cur, status: "timed_out", at_seq: e.seq });
   },
-  "command.completed": none,
+  "command.completed": (s, { payload: p }) => {
+    const task = own(s.tasks, p.task);
+    if (!task) return;
+    const c = task.commands ??= { count: 0, failed: 0, ms: 0, running: 0 };
+    c.count++;
+    if (p.exit !== 0) c.failed++;
+    c.ms += p.duration_ms;
+  },
 
   // --- merges ----------------------------------------------------------------
   "merge.succeeded": (s, { payload: p }) => markMerged(s, p.task),

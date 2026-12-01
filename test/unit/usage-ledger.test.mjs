@@ -29,8 +29,8 @@ const usage = (over = {}) => ({
   tokens: { inputTokens: 1000, outputTokens: 200 }, usd: 0.5, estimated: false, ...over,
 });
 
-test("REDUCER_VERSION combines usage, dissent and swarm projections at version 12", () => {
-  assert.equal(REDUCER_VERSION, 12);
+test("REDUCER_VERSION combines usage, dissent and swarm projections at version 13", () => {
+  assert.equal(REDUCER_VERSION, 13);
 });
 
 test("budget.usage_recorded: provenance is optional, validated, and old events read as 1.0 meant", () => {
@@ -436,4 +436,45 @@ test("ledger fields remove terminal and directional formatting controls", () => 
     tokens: { input: 1, output: 2, cache_read: 0, cache_write: 0 }, tokens_prov: "measured" }, dir);
   const line = JSON.parse(readFileSync(join(dir, "usage", `table-${T.day()}.jsonl`), "utf8"));
   assert.equal(line.model, "mx");
+});
+
+test("ledger optional detail round trips and listeners are isolated", () => {
+  const home = mkdtempSync(join(tmpdir(), "b1-ledger-"));
+  const line = { at: new Date().toISOString(), server: "srv-00000000", session: "meeting-test", kind: "meeting", agent: "a", step: "R1b", tokens: { input: 4, output: 3, cache_read: 6, cache_write: 0, reasoning: 2 }, cost: { cur: "EUR", amt: 0.1, prov: "reported" } };
+  let calls = 0;
+  const bad = T.onTableLine(() => { throw Error("listener"); });
+  const off = T.onTableLine(safe => { calls++; assert.equal(safe.step, "R1b"); });
+  T.appendTableLine(line, home);
+  off(); bad();
+  T.appendTableLine(line, home);
+  assert.equal(calls, 1);
+  assert.deepEqual(T.readTableLines([T.day()], home)[0], { ...line, tokens_prov: "measured" });
+  for (const cost of [{ cur: "eur", amt: 1, prov: "reported" }, { cur: "EUR", amt: -1, prov: "reported" }]) assert.equal(T.parseLine({ ...line, cost }).cost, undefined);
+  const old = { ...line }; delete old.step; delete old.cost; delete old.tokens;
+  assert.deepEqual(T.parseLine(old), old);
+});
+
+test("pending metered calls expose steps and clear on settlement", async () => {
+  const { inflightCalls } = await import("../../dist/usage/session-scope.js");
+  const { liveSessions } = await import("../../dist/usage/table-service.js");
+  const { meetings } = await import("../../dist/sessions/meetings.js");
+  const home = mkdtempSync(join(tmpdir(), "b1-inflight-"));
+  setLedgerHome(home);
+  const session = "meeting-inflight";
+  meetings.set(session, { id: session, agent: "a", startedAt: new Date() });
+  let finish;
+  try {
+    const pending = metered({ session, kind: "meeting", agent: "a", step: "turn 2" }, async () => {
+      await new Promise(resolve => { finish = resolve; });
+      reportUsage({ provider: "openai", model: "m", usage: { inputTokens: 1, outputTokens: 2, reasoningTokens: 1 } });
+    });
+    assert.equal(inflightCalls().find(c => c.session === session).step, "turn 2");
+    const live = liveSessions().find(s => s.id === session);
+    assert.equal(live.phase, "running"); assert.equal(live.working[0].step, "turn 2");
+    finish(); await pending;
+    assert.equal(inflightCalls().some(c => c.session === session), false);
+    assert.equal(liveSessions().find(s => s.id === session).phase, "waiting");
+    assert.deepEqual(liveSessions().find(s => s.id === session).working, []);
+    assert.equal(T.readTableLines([T.day()], home)[0].step, "turn 2");
+  } finally { meetings.delete(session); setLedgerHome(undefined); }
 });

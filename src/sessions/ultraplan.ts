@@ -350,8 +350,8 @@ function observeUsage<T>(u: Ultraplan, agent: string, run: () => Promise<T>): Pr
   }, run);
 }
 
-function ask(u: Ultraplan, agent: string, systemPrompt: string, prompt: string): Promise<string> {
-  return metered({ session: u.id, kind: "ultraplan", agent }, () => observeUsage(u, agent,
+function ask(u: Ultraplan, agent: string, systemPrompt: string, prompt: string, step = "input"): Promise<string> {
+  return metered({ session: u.id, kind: "ultraplan", step, agent }, () => observeUsage(u, agent,
     () => dispatch(u, agent, systemPrompt, [{ role: "user", content: prompt }])));
 }
 
@@ -380,7 +380,7 @@ async function computePhase(u: Ultraplan, phase: "input" | "review" | "signoff",
     llm: { provider: u.provider, model: u.model, baseUrl: u.baseUrl },
     ask: (agent, messages) => observeUsage(u, agent.name, () => dispatch(u, agent.name, agent.systemPrompt, messages)),
     limit: PARALLEL_TURNS,
-    scope: (agent) => ({ session: u.id, kind: "ultraplan", agent: agent.name }),
+    scope: (agent) => ({ session: u.id, kind: "ultraplan", step: phase, agent: agent.name }),
   });
   return answers.map((a) => ({
     phase, agentIndex: a.index, speaker: a.agent.name, content: a.content, timestamp: a.at, version: v!.version, verdict: a.verdict,
@@ -451,7 +451,7 @@ function stepResult(u: Ultraplan): UltraplanStepResult {
 async function authorPlan(u: Ultraplan, prompt: string): Promise<void> {
   // Providers already reject empty replies with an actionable error (finish reason, max_tokens hint);
   // keep that message. This guard only covers a provider that lets whitespace through.
-  const content = await ask(u, u.planner!.name, u.planner!.systemPrompt, prompt);
+  const content = await ask(u, u.planner!.name, u.planner!.systemPrompt, prompt, "plan");
   if (!content.trim()) throw new Error("Planner returned an empty plan");
   commitPlan(u, nextVersion(u, content, u.planner!.name));
 }

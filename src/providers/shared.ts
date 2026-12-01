@@ -11,9 +11,11 @@ export interface LLMCompletionResult {
   usage?: {
     inputTokens: number;
     outputTokens: number;
-    /** Prompt-cache reads and writes, when the provider reports them (Anthropic). */
+    /** Prompt-cache reads and writes, when the provider reports them. */
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
+    /** part of outputTokens; display only */
+    reasoningTokens?: number;
   };
   /** Tool-calling rounds only: the model asked for these calls instead of (or besides) answering. */
   toolCalls?: ToolCallRequest[];

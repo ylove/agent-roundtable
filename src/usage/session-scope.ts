@@ -20,9 +20,11 @@ import { estimateUsd } from "../execution/pricing.js";
 import { activeProviderOutcome, withProviderFailureSink, activeUsageSink, withAbortSignal, withUsageSink, type UsageReport, type UsageSink } from "../providers/usage.js";
 import { appendTableLine, newServerId, type TableLine } from "./table.js";
 import { ROUNDTABLE_HOME } from "../config.js";
+import { REPORT_MAX_USD } from "./types.js";
 import type { Provenance } from "./types.js";
 
 export interface SessionScope {
+  step?: string;
   session: string;
   /** meeting, local-meeting, collaboration, ultraplan, agent-creation, chat. */
   kind: string;
@@ -51,6 +53,11 @@ export interface StoppedSession {
 
 const controllers = new Map<string, AbortController>();
 const turns = new Map<string, number>();
+const inflight = new Map<number, { session: string; agent: string; step?: string; since: string }>();
+let callId = 0;
+export function inflightCalls(): Array<{ session: string; agent: string; step?: string; since: string }> {
+  return [...inflight.values()].slice(0, 64).map(c => ({ ...c }));
+}
 /** Sessions this process stopped, so the next tool call that names one can say what happened. */
 export const stoppedSessions = new Map<string, StoppedSession>();
 
@@ -136,7 +143,7 @@ const CHARS_PER_TOKEN = 4;
 
 /** The ledger line for one provider call. Exported for tests. */
 export function lineFor(scope: SessionScope, r: UsageReport, server: string, at = new Date()): TableLine {
-  let tokens: { input: number; output: number; cache_read: number; cache_write: number };
+  let tokens: { input: number; output: number; cache_read: number; cache_write: number; reasoning?: number };
   let prov: Provenance;
   if (r.usage) {
     tokens = {
@@ -144,6 +151,7 @@ export function lineFor(scope: SessionScope, r: UsageReport, server: string, at 
       output: r.usage.outputTokens,
       cache_read: r.usage.cacheReadTokens ?? 0,
       cache_write: r.usage.cacheWriteTokens ?? 0,
+      ...(r.usage.reasoningTokens !== undefined && { reasoning: r.usage.reasoningTokens }),
     };
     prov = r.tokensProvenance ?? "measured";
   } else {
@@ -159,6 +167,7 @@ export function lineFor(scope: SessionScope, r: UsageReport, server: string, at 
     at: at.toISOString(),
     server,
     session: scope.session,
+    ...(scope.step !== undefined && { step: scope.step }),
     kind: scope.kind,
     // A persona given as a path reads as its name ("cfo"), as everywhere else (agentKey).
     agent: agentKey(scope.agent),
@@ -184,6 +193,10 @@ export function lineFor(scope: SessionScope, r: UsageReport, server: string, at 
   }
   if (r.tokensProvenance === "reported" && r.usd !== undefined && Number.isFinite(r.usd) && r.usd >= 0) {
     line.usd = r.usd;
+    line.usd_prov = "reported";
+  }
+  if (r.usdProvenance === "reported" && r.usd !== undefined && Number.isFinite(r.usd) && r.usd >= 0) {
+    line.usd = Math.min(REPORT_MAX_USD, r.usd);
     line.usd_prov = "reported";
   }
   return line;
@@ -212,7 +225,7 @@ function ledgerSink(scope: SessionScope): UsageSink {
  * no token counts to read: they are estimated from the lengths, and the CLI has no per-token price.
  */
 export function recordCliCall(scope: SessionScope, chars: { input: number; output: number }): void {
-  if (activeUsageSink()) {
+  if (activeUsageSink() && !ownsLedger.getStore()) {
     checkCap(scope, lineFor(scope, { provider: "claude-cli", model: "claude-cli", chars }, currentServerId()));
     return;
   }
@@ -220,24 +233,28 @@ export function recordCliCall(scope: SessionScope, chars: { input: number; outpu
 }
 
 const meteredSession = new AsyncLocalStorage<string>();
+const ownsLedger = new AsyncLocalStorage<boolean>();
 
 /** Run one turn (or one agent's part of it) of a session, metered and stoppable. */
 export async function metered<T>(scope: SessionScope, fn: () => Promise<T>): Promise<T> {
   const signal = sessionSignal(scope.session);
   if (sessionCapView(scope.session)?.reached) signal.throwIfAborted();
-  const run = () => withAbortSignal(signal, fn);
+  const run = () => ownsLedger.run(!outer, () => withAbortSignal(signal, fn));
   const outer = activeUsageSink();
   const parentSession = meteredSession.getStore();
+  const id = ++callId;
+  inflight.set(id, { session: scope.session, agent: agentKey(scope.agent), ...(scope.step !== undefined && { step: scope.step }), since: new Date().toISOString() });
   turns.set(scope.session, (turns.get(scope.session) ?? 0) + 1);
   try {
     return await meteredSession.run(scope.session, () => withProviderFailureSink(outer ? undefined : outcome => {
       appendTableLine({ at: new Date(Date.now()).toISOString(), server: currentServerId(), session: scope.session,
-        kind: scope.kind, agent: agentKey(scope.agent), ...outcome }, ledgerHome);
+        kind: scope.kind, agent: agentKey(scope.agent), ...(scope.step !== undefined && { step: scope.step }), ...outcome }, ledgerHome);
     }, () => withUsageSink(outer ? (r) => {
       try { outer({ ...r, agent: agentKey(scope.agent) }); }
       finally { if (parentSession !== scope.session) checkCap(scope, lineFor(scope, r, currentServerId())); }
     } : ledgerSink(scope), run)));
   } finally {
+    inflight.delete(id);
     turns.set(scope.session, (turns.get(scope.session) ?? 1) - 1);
   }
 }

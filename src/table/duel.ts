@@ -368,7 +368,7 @@ async function runDuelBody(opts: DuelOptions, obs: TableObserver, signal: AbortS
     const state = seat.team === "A" || seat.team === "B" ? progress[seat.team] : undefined;
     if (state && state.startedAt === undefined) state.startedAt = Date.now();
     // The ledger attributes spend to the persona, not the team-prefixed seat id.
-    const scope = { session: id, kind: "duel", agent: seat.id.replace(/^(?:A|B|judge):/, "") };
+    const scope = { session: id, kind: "duel", step: round + (plan.length > 1 && state?.stageReached ? ` stage ${state.stageReached}/${plan.length}` : ""), agent: seat.id.replace(/^(?:A|B|judge):/, "") };
     const callStop = AbortSignal.any([stopped, sessionStop, AbortSignal.timeout(round === "R1b" || round === "R3" ? Math.max(opts.turnTimeoutMs ?? 90_000, 240_000) : opts.turnTimeoutMs ?? 90_000), ...(!closing ? [phase.signal] : [])]);
     try {
       const build = round === "R1b" || round === "R3";

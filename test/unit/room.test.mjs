@@ -33,7 +33,13 @@ test("room capability checks, strict shell CSP, and recorded prototype serving",
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
   assert.ok(!page.headers.get("content-security-policy").includes("unsafe-inline"));
-  assert.deepEqual(inlineProblems(await page.text()), []);
+  const html = await page.text();
+  assert.deepEqual(inlineProblems(html), []);
+  assert.match(html, /id="observe"/);
+  assert.match(html, /class="observe-toggle"/);
+  for (const asset of ["observe.js", "observe.css", "observe.json"]) assert.equal((await fetch(new URL(asset, base))).status, 200);
+  assert.equal((await fetch(new URL("/observe.json", base))).status, 404);
+  assert.equal((await rawRequest(base, base.pathname + "observe.json", { Host: "invalid.example" })).status, 421);
   assert.equal((await fetch(new URL("room.js", base))).status, 200);
   await replayDuel(fixture, room.observer, { speed: 100000 });
   const state = await (await fetch(new URL("state.json", base))).json();
@@ -107,4 +113,14 @@ test("live frames render as a scaled desktop preview with classes only, and the 
   assert.match(ROOM_JS, /n \+ " " \+ word \+ \(n === 1 \? "" : "s"\)/);
   assert.match(ROOM_JS, /Math\.max\(state\.usage\.totalCostUsd \|\| 0, teamSpend\)/);
   assert.match(ROOM_JS, /frame\.setAttribute\("sandbox", "allow-scripts allow-forms allow-modals"\)/);
+});
+
+ test("room shell has shared observability assets without inline code", async () => {
+  const { ROOM_HTML } = await import("../../dist/table/room-assets.js");
+  assert.match(ROOM_HTML, /id="observe"/);
+  assert.match(ROOM_HTML, /class="observe-toggle"/);
+  assert.match(ROOM_HTML, /data-observe-url="observe.json"/);
+  assert.match(ROOM_HTML, /src="observe.js"/);
+  assert.match(ROOM_HTML, /href="observe.css"/);
+  assert.deepEqual(inlineProblems(ROOM_HTML), []);
 });

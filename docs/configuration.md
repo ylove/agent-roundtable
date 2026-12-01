@@ -130,12 +130,15 @@ These settings complete the table above. `SANDBOX_ENV` is re-exported by `src/sa
 | `ROUNDTABLE_ALLOW_CODEX_DRIVER` | Opt into the Codex worker driver and its broader access model | off; exactly `1` enables, or explicitly choose `execute(worker_driver: "codex")` |
 | `ROUNDTABLE_ALLOW_RUNTIME_WORKERS` | Opt into runtime profiles (`hermes`, `openclaw`, `gemini`, `agy`, or a configured one) as heads-down workers, `workers.driver: "runtime:<name>"`; contract validation and `execute` refuse the choice without it. See [runtimes as workers](runtimes.md#as-heads-down-workers) | off; exactly `1` enables |
 | `ROUNDTABLE_CODEX_READ_ROOTS` | Extra absolute, colon-separated toolchain read roots in the Codex permissions profile; denied home/state/checkout roots stay denied | none |
-| `ROUNDTABLE_PRICING_FILE` | JSON model-price overrides, USD per million tokens; re-read when file changes | built-in table; unknown rates are estimated |
+| `ROUNDTABLE_PRICING_FILE` | JSON model-price overrides, per million tokens in the declared currency; re-read when file changes | highest-precedence override |
+| `ROUNDTABLE_PRICE_FETCH` | Fetch published OpenRouter / Together prices in the background, at most every 24 h per source; `0`, `false`, `no`, `off` disable | enabled |
 | `ROUNDTABLE_SMOKE_CHECKS` | Comma-separated contract command ids for integration checks after each merge | contract `validation.final` |
 
 Explicit sandbox flags are opt-ins to reduced isolation, not provider choices. A contract's structured install step separately supplies allowed HTTPS hosts; it does not inherit the host's network credentials. See [budgets and sandbox](heads-down.md#budgets-and-sandbox).
 
-Pricing file example (numbers here illustrate the schema, not current prices):
+## Model pricing
+
+The [observability panel](observability.md), spend caps and budgets price tokens from these layers. Pricing file example (numbers here illustrate the schema, not current prices):
 
 ```json
 {
@@ -143,7 +146,13 @@ Pricing file example (numbers here illustrate the schema, not current prices):
 }
 ```
 
-Each model requires `input` and `output` (non-negative numbers or `null`); cache rates are optional. An optional `long` object supplies `above_tokens` and rates for longer contexts. Invalid files fail validation. See `src/execution/pricing.ts` for the built-in table and schema.
+Prices merge from lowest to highest precedence: built-in table → fetched cache → `<ROUNDTABLE_HOME>/pricing.json` → `ROUNDTABLE_PRICING_FILE`. The default home is `~/.agent-roundtable`. The user file must be a regular file owned by the current user, not group- or world-writable, and at most 1 MiB. Unsafe or invalid user files are ignored with one warning. Invalid explicit env override files fail validation. Files are re-read when they change.
+
+Each model requires `input` and `output` (non-negative numbers or `null`); cache rates are optional. Optional `currency` is a three-letter uppercase ISO 4217 code (default `USD`); `context` is a positive integer up to 100,000,000 tokens. An optional `long` object supplies `above_tokens` and rates for requests whose input plus cache tokens exceed that threshold. Provider-qualified keys such as `openai:gpt-6.2-sol` win over bare model ids for that provider. Pricing files using `currency`, `context` or `provider:` keys need **2.1.2 or later**. Costs stay in their priced currency; USD caps and budgets treat other currencies as unpriced and use their conservative estimate.
+
+Use `roundtable pricing list [--json]` for effective prices of models in today's and yesterday's table ledger and commands for missing prices. `roundtable pricing set <model> --input <n> --output <n> [--cache-read <n>] [--cache-write <n>] [--currency <ISO>] [--context <tokens>] [--provider <id>]` merges an entry into the user file atomically with mode 0600. Rates set by the CLI are finite numbers between 0 and 100000 per million tokens. `roundtable pricing unset <model> [--provider <id>]` removes an entry. Both writes refuse while `ROUNDTABLE_PRICING_FILE` is set; edit that file instead.
+
+At orchestrator startup, published prices refresh in the background if enabled. OpenRouter's `https://openrouter.ai/api/v1/models` is fetched only when the configured compatible endpoint's origin is exactly `https://openrouter.ai`; it receives no key. Together's `https://api.together.xyz/v1/models` is fetched only with `TOGETHER_API_KEY`, sent only to Together's own origin. Redirects are refused. Each source is cached under `<ROUNDTABLE_HOME>/pricing/fetched-<source>.json` for 24 hours; errors retain existing prices. Fetched zero or invalid rates become unknown, so fetching cannot mark a model free. Set `ROUNDTABLE_PRICE_FETCH=0` (also `false`, `no`, `off`) to disable all price fetching. Workers and tests never start automatic refreshes. Built-in rates and research metadata ship in `src/execution/pricing-data.ts`.
 
 ## CLI login and inherited environment
 

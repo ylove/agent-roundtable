@@ -41,3 +41,13 @@ Prototype frames keep an opaque origin: their sandbox allows scripts, forms and 
 ![A live duel in the room: two teams build different apps for the same brief, stage by stage, until Team A wins.](../assets/live-duel.gif)
 
 The recording is the bundled synthetic replay; see [Recording the duel GIF](../demo.md#recording-the-duel-gif) to make it again.
+
+## Observability sidebar
+
+The sidebar shows live cost and estimated share, caps and budgets, session time,
+agent tokens and context, tasks, model totals, host quota windows and missing prices.
+It updates while the page is visible. Use X to close it and the header icon to reopen
+it; the icon is disabled when the panel is closed and nothing is running. Your choice
+is remembered across reloads. The panel never closes by itself, including when work
+ends. Host quota and host cost are not served on a tailnet bind of the index; the live
+duel room uses loopback access.

@@ -305,3 +305,25 @@ test('room metrics retain the cap and cumulative spend from usage events', async
   assert.deepEqual(response.body.usage, usage);
   assert.match(ROOM_JS, /state.usage.capUsd/);
 });
+
+test("room observability routes share capability checks and follow the current duel scope", async t => {
+  const { registerDuel, unregisterDuel } = await import("../../dist/table/live-duels.js");
+  const { clearObservabilityMemo } = await import("../../dist/observe/collect.js");
+  const { scrubDeep } = await import("../../dist/execution/blobs.js");
+  const { room, request } = await harness(t);
+  for (const id of ["duel-observe-mine", "duel-observe-other"]) registerDuel({ id, agents: ["a"], started: new Date().toISOString() });
+  t.after(() => { unregisterDuel("duel-observe-mine"); unregisterDuel("duel-observe-other"); clearObservabilityMemo(); });
+  clearObservabilityMemo();
+  assert.equal((await request("observe.json")).body.scope, "machine");
+  await room.observer.onEvent({ ...start, id: "duel-observe-mine" });
+  const response = await request("observe.json");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers["Cache-Control"], "no-store");
+  assert.match(response.headers["Content-Type"], /application\/json/);
+  assert.equal(response.body.scope, "session");
+  assert.deepEqual(response.body.sessions.map(s => s.id), ["duel-observe-mine"]);
+  assert.deepEqual(response.body, scrubDeep(response.body));
+  for (const asset of ["observe.js", "observe.css"]) assert.equal((await request(asset)).status, 200);
+  assert.equal((await request("/observe.json", { raw: true })).status, 404);
+  assert.equal((await request("observe.json", { headers: { host: "evil.example" } })).status, 421);
+});

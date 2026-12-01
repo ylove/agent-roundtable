@@ -25,6 +25,7 @@ export interface UsageReport {
   usage?: LLMCompletionResult["usage"];
   /** A driver may report a measured cost along with provider token usage. */
   usd?: number;
+  usdProvenance?: "reported";
   /** External runtimes report their own counts; API response counts are measured by default. */
   tokensProvenance?: "measured" | "reported";
   /** Lengths (not text) of the request and the reply, so a call without usage can still be estimated. */
@@ -84,8 +85,15 @@ export function withUsageSink<T>(sink: UsageSink, fn: () => T): T {
   return active.run(sink, fn);
 }
 
+const reportedCosts = new WeakMap<object, number>();
+
+/** Keep provider cost attached to its counts through the shared completion reporting path. */
+export function attachReportedUsd(usage: object, usd: number): void { reportedCosts.set(usage, usd); }
+
 /** Report to the active sink, if any. A failing sink is logged and never fails the provider call. */
 export function reportUsage(report: UsageReport): void {
+  const usd = report.usage && reportedCosts.get(report.usage);
+  if (usd !== undefined) report = { ...report, usd, usdProvenance: "reported" };
   const sink = active.getStore();
   if (!sink) return;
   try {

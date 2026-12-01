@@ -74,7 +74,7 @@ const BUDGET: Shape = {
   "max_subtasks?": "int",
   max_attempts: "int",
 };
-const TOKENS: Shape = { inputTokens: "n", outputTokens: "n", "cacheReadTokens?": "n", "cacheWriteTokens?": "n" };
+const TOKENS: Shape = { inputTokens: "n", outputTokens: "n", "cacheReadTokens?": "n", "cacheWriteTokens?": "n", "reasoningTokens?": "n" };
 const ARTIFACT_REF: Shape = { kind: "'file'|'blob'|'text'|'url'", ref: "t", "title?": "t" };
 const TASK_SPEC: Shape = {
   id: "id",

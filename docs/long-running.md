@@ -101,3 +101,13 @@ roundtable serve --print-service systemd
 The first prints a macOS LaunchAgent plist; the second prints a systemd user unit. Both run the installed Node executable and CLI with `serve` in the foreground, and restart on failure. They do not embed environment values or credentials and do not install themselves. Save the output yourself under `~/Library/LaunchAgents` or `~/.config/systemd/user`, then use your platform's service manager. Use absolute installed paths that will survive upgrades. For a custom `ROUNDTABLE_HOME`, set that variable through your service manager; otherwise the default home is used. Environment-backed secrets must also be available to that service; keychain references may be more convenient on macOS. Stop an installed service through its manager, which may restart a process stopped by `serve stop`.
 
 A local process cannot run while the computer sleeps or is off. Use an always-on machine and an appropriate login/session policy. `up` remains reserved for the launcher.
+
+## Observability sidebar
+
+The sidebar shows live cost and estimated share, caps and budgets, session time,
+agent tokens and context, tasks, model totals, host quota windows and missing prices.
+It updates while the page is visible. Use X to close it and the header icon to reopen
+it; the icon is disabled when the panel is closed and nothing is running. Your choice
+is remembered across reloads. The panel never closes by itself, including when work
+ends. Host quota and host cost are not served on a tailnet bind of the index; the live
+duel room uses loopback access.

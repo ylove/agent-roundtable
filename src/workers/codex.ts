@@ -233,8 +233,10 @@ export function parseCodexLine(line: string, acc: RunAccumulator & { mcpTools?: 
       const u = (o.usage ?? {}) as Record<string, unknown>;
       const prev = acc.usage ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
       acc.usage = {
-        inputTokens: prev.inputTokens + num(u.input_tokens),
-        outputTokens: prev.outputTokens + num(u.output_tokens) + num(u.reasoning_output_tokens),
+        inputTokens: prev.inputTokens + Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens) - num(u.cache_write_input_tokens)),
+        outputTokens: prev.outputTokens + num(u.output_tokens),
+        ...((u.reasoning_output_tokens !== undefined || prev.reasoningTokens !== undefined) && { reasoningTokens: (prev.reasoningTokens ?? 0) + num(u.reasoning_output_tokens) }),
+        ...((u.cache_write_input_tokens !== undefined || prev.cacheWriteTokens !== undefined) && { cacheWriteTokens: (prev.cacheWriteTokens ?? 0) + num(u.cache_write_input_tokens) }),
         cacheReadTokens: (prev.cacheReadTokens ?? 0) + num(u.cached_input_tokens),
       };
       acc.done = true;

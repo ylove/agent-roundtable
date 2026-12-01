@@ -15,5 +15,6 @@
     "agents",
     "collaboration",
     "duel"
-  ]
+  ],
+  "types": "./types/index.d.ts"
 }

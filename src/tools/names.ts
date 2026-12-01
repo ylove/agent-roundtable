@@ -79,6 +79,7 @@ export const STOP_PREVIEW = "stop_preview";
 
 // Usage (orchestrator server only)
 export const USAGE = "usage";
+export const OBSERVE = "observe";
 // Postmortem mode (orchestrator server only)
 export const POSTMORTEM = "postmortem";
 export const HOLD_POSTMORTEM = "hold_postmortem";

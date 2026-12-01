@@ -8,6 +8,8 @@ claude plugin marketplace add ylove/agent-roundtable
 claude plugin install agent-roundtable@agent-roundtable
 ```
 
+The plugin also adds the Roundtable [observability pane](../../docs/observability.md#in-claude-code): it opens beside the chat when a Roundtable session starts, shows live cost, tokens, agents, tasks, models and quota, and closes after the session's last turn. Reopen it with `/roundtable-panel`, or press Ctrl+X Tab, then o. It reads only the read-only `observe` tool and Claude Code's own quota and context figures.
+
 The plugin carries no keys. Provider keys come from your environment, or from a private env file you point to with
 `roundtable config set env-file <path>`. See [distribution](../../docs/distribution.md) and
 [configuration](../../docs/configuration.md).

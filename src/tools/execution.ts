@@ -3,6 +3,8 @@
 // (heads-down.md §13, §15). Orchestrator server only; the logic lives in src/execution/.
 // ============================================================================
 
+import { EXECUTION_ID_RE } from "../ids.js";
+import { noteSelfExecution } from "../observe/collect.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { LLMProvider } from "../config.js";
 import { MAX_PARALLEL_LIMIT } from "../execution/contract.js";
@@ -172,8 +174,13 @@ export async function handleExecutionTool(name: string, args: ToolArgs): Promise
   // null means "not given", as in validation.
   const a = Object.fromEntries(Object.entries(args ?? {}).filter(([, v]) => v !== null && v !== undefined));
   switch (name) {
-    case EXECUTE:
-      return render(await execute(a as unknown as ExecuteInput));
+    case EXECUTE: {
+      const started = await execute(a as unknown as ExecuteInput);
+      // The observability snapshot lists runs this server started as its own.
+      const id = started && typeof started === "object" && !Array.isArray(started) ? (started as Record<string, unknown>).execution_id : undefined;
+      if (typeof id === "string" && EXECUTION_ID_RE.test(id)) noteSelfExecution(id);
+      return render(started);
+    }
     case EXECUTION_STATUS:
       return render(await executionStatusReport(a as StatusInput));
     case CONTROL_EXECUTION:

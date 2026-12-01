@@ -16,12 +16,36 @@ import { redactedView } from "../usage/redacted.js";
 import { readHostFigures } from "../usage/statusline.js";
 import { orchestratorDeps } from "../execution/orchestrator.js";
 import { resolveStopTarget, performStop, StopRefusal } from "../usage/control.js";
-import { USAGE } from "./names.js";
+import { OBSERVE, USAGE } from "./names.js";
+import { collectObservability } from "../observe/collect.js";
+import { scrubDeep } from "../execution/blobs.js";
+import { currentServerId } from "../usage/session-scope.js";
 import { ORCHESTRATOR_ONLY, type ToolArgs, type ToolDefinition } from "./shared.js";
 
 export const USAGE_ACTIONS = ["report", "stop", "handoff"] as const;
 
+export const OBSERVE_SCOPES = ["machine", "server", "session"] as const;
+
 export const usageTools: ToolDefinition[] = [
+  {
+    name: OBSERVE,
+    modes: ORCHESTRATOR_ONLY,
+    annotations: { title: "Observe", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    description:
+      "A live snapshot of Roundtable work for observability panels: sessions at the table and heads-down runs with their agents, tasks or steps, " +
+      "tokens (new input, cache reads and writes, output, reasoning), cost in each price's own currency, context use, caps, budgets and host quota. " +
+      "Counts, money, names and states only. scope machine (default), server (this server's sessions) or session (with session_id). " +
+      "Pass the last rev as since to get {unchanged: true, rev} when nothing changed.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        scope: { type: "string", enum: [...OBSERVE_SCOPES], description: "machine (default), server or session." },
+        session_id: { type: "string", pattern: "^(?:[a-z][a-z0-9-]{1,63}|exe-[0-9a-hjkmnp-tv-z]{16})$", description: "scope session: the session or execution id." },
+        since: { type: "string", pattern: "^[0-9a-f]{16}$", description: "The rev of the snapshot already shown." },
+      },
+    },
+  },
   {
     name: USAGE,
     modes: ORCHESTRATOR_ONLY,
@@ -56,12 +80,21 @@ function render(body: unknown): CallToolResult {
 
 /** Dispatch the usage tool. Errors are thrown to handleToolCall, which formats them. */
 export async function handleUsageTool(name: string, args: ToolArgs): Promise<CallToolResult> {
+  if (name === OBSERVE) {
+    const scope = (typeof args?.scope === "string" ? args.scope : "machine") as (typeof OBSERVE_SCOPES)[number];
+    if (scope === "session" && typeof args?.session_id !== "string") throw new Error("observe: scope session needs session_id");
+    const snapshot = await collectObservability({ scope, self: currentServerId(), ...(typeof args?.session_id === "string" && { sessionId: args.session_id }) });
+    if (typeof args?.since === "string" && args.since === snapshot.rev) return { content: [{ type: "text", text: JSON.stringify({ unchanged: true, rev: snapshot.rev }) }] };
+    return { content: [{ type: "text", text: JSON.stringify(scrubDeep(snapshot)) }] };
+  }
   if (name !== USAGE) throw new Error(`Unknown tool: ${name}`);
   const a = Object.fromEntries(Object.entries(args ?? {}).filter(([, v]) => v !== null && v !== undefined)) as Record<string, string>;
   const action = a.action ?? "report";
   switch (action) {
     case "report": {
-      const host = readHostFigures();
+      // The usage view leaves out host figures older than 30 minutes; the observability panel shows them as stale.
+      const saved = readHostFigures(undefined, undefined, 30 * 60_000);
+      const host = saved && !saved.stale ? saved : undefined;
       const view = await collectUsage({ ...(a.execution_id && { executions: [a.execution_id] }), ...(host && { host }) });
       const narrowed = a.session_id || a.agent || a.execution_id ? filterView(view, { execution: a.execution_id, session: a.session_id, agent: a.agent }) : view;
       return render(redactedView(narrowed));

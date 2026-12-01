@@ -484,7 +484,7 @@ test("checks and task.checks_passed bound to an older submission change nothing"
 });
 
 test("v10 dissent reducer retains first firing per task and latest advisory score across amendments and replay", async () => {
-  assert.equal(REDUCER_VERSION, 12);
+  assert.equal(REDUCER_VERSION, 13);
   const { readFileSync, writeFileSync, rmSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { canonicalJSON, sha256Hex } = await import("../../dist/execution/chain.js");
@@ -595,4 +595,18 @@ test("dissent events reject invalid scores and missing evidence and safely reduc
   assert.equal(s.dissents.constructor.score, "refuted");
   assert.equal(Object.keys(s.dissents.constructor.fires).length, 1);
   assert.deepEqual(s, JSON.parse(JSON.stringify(s)));
+});
+
+test("task usage settles reservations and completed commands fold from old events", () => {
+  let s = initialState("exe-test");
+  const base = { source: "worker", agent: "a", task: "task-a", model: "m", call_id: "call-a", tokens: { inputTokens: 10, outputTokens: 4, reasoningTokens: 2 }, usd: 1, estimated: true, reservation: true };
+  s = apply(s, ev("budget.usage_recorded", base));
+  s = apply(s, ev("budget.usage_recorded", { ...base, reservation: false, usd: 0.2, tokens: { inputTokens: 3, outputTokens: 2, reasoningTokens: 1 } }));
+  assert.deepEqual(s.budget.by_task_usage['task-a'].models.m.tokens, { input: 3, output: 2, reasoning: 1, cache_read: 0, cache_write: 0 });
+  assert.equal(s.budget.by_task_usage['task-a'].models.m.usd.estimated, 0.2);
+  s.tasks['task-a'] = { spec: taskSpec(), state: 'pending', attempt: 0 };
+  s = apply(s, ev("command.completed", { task: "task-a", argv: ["false"], exit: 1, duration_ms: 12, signature: "s" }));
+  assert.deepEqual(s.tasks['task-a'].commands, { count: 1, failed: 1, ms: 12, running: 0 });
+  s = apply(s, ev("budget.usage_recorded", { source: "worker", model: "old", tokens: { inputTokens: 1, outputTokens: 1 }, usd: 0, estimated: false }));
+  assert.equal(s.budget.by_agent_usage['[worker]'].models.old.tokens.input, 1);
 });

@@ -45,6 +45,15 @@ test("serve index capability, escaped fixtures, valid ids, strict CSP and read-o
   assert.equal((await get(index.url.replace(index.base, "/wrong-token/"))).status, 404);
   assert.equal((await get(index.url, "GET", `localhost:${new URL(index.url).port}`)).status, 200);
   assert.equal((await get(index.url, "GET", "evil.example")).status, 421);
+  assert.equal((await get(new URL("/observe.json", index.url).href)).status, 404);
+  assert.equal((await get(index.url + "observe.json", "GET", "evil.example")).status, 421);
+  const observed = await get(index.url + "observe.json");
+  assert.equal(observed.status, 200);
+  assert.equal(observed.headers["cache-control"], "no-store");
+  assert.match(observed.headers["content-type"], /application\/json/);
+  const { scrubDeep } = await import("../../dist/execution/blobs.js");
+  assert.deepEqual(JSON.parse(observed.body), scrubDeep(JSON.parse(observed.body)));
+  for (const path of ["static/observe.js", "static/observe.css", `x/${store.id}/static/observe.js`, `x/${store.id}/static/observe.css`]) assert.equal((await get(index.url + path)).status, 200);
   const root = await get(index.url);
   assert.equal(root.status, 200);
   assert.match(root.body, new RegExp(store.id));
@@ -54,6 +63,8 @@ test("serve index capability, escaped fixtures, valid ids, strict CSP and read-o
     const page = await get(index.url + path);
     assert.equal(page.status, 200, path);
     assert.deepEqual(inlineProblems(page.body), [], path);
+    assert.match(page.body, /id="observe"/);
+    assert.match(page.body, /class="observe-toggle"/);
     assert.ok(!page.body.includes(hostile));
     assert.ok(!page.body.includes("roundtable-action"));
     assert.ok(!page.body.includes("stop-agent"));

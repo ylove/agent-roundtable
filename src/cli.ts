@@ -12,6 +12,7 @@
 //   usage [--json] [--watch]                                            who is using what, on which platform
 //   stop <agent> [--execution <exe> | --session <id>] [--reason <text>] stop one agent (heads-down or at the table)
 //   preview start|list|stop                                             Docker dev-server previews on 127.0.0.1
+//   pricing list|set|unset                                           inspect and edit model prices
 //   postmortem pending|signoff                                         review and sign off persisted lessons
 //   connectors trust <name>                                             accept a connector's tools on its next start
 //   up / doctor                                                         set up, check and start the local service
@@ -49,6 +50,7 @@ export const USAGE = [
   "  roundtable debate|waffle|meeting <topic> --agents <designer,skeptic> [--rounds 2] [--max-usd n]",
   "  roundtable up [--setup] [--no-input] [--no-serve] [--open] [--check-keys]",
   "  roundtable doctor [--json] [--check-keys]",
+  "  roundtable pricing list|set|unset [--help]",
   "  roundtable postmortem pending [--project <dir>] [--json]",
   "  roundtable postmortem signoff <pm> --by <identity> <artifact-id>... [--json]",
   "  roundtable --version | -v | version",
@@ -327,6 +329,11 @@ export async function runCli(argv: string[]): Promise<void> {
     case "notify": {
       const { runNotifyCli } = await import("./cli-serve.js");
       process.exitCode = await runNotifyCli(rest);
+      return;
+    }
+    case "pricing": {
+      const { runPricingCli } = await import("./pricing-cli.js");
+      process.exitCode = await runPricingCli(rest);
       return;
     }
     case "postmortem": {

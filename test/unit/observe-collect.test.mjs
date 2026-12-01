@@ -1,0 +1,124 @@
+// The observability collector: live and recent sessions, money per currency, bounds and redaction.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const { collectObservability, clearObservabilityMemo } = await import("../../dist/observe/collect.js");
+const { appendTableLine, writeLiveFile, newServerId } = await import("../../dist/usage/table.js");
+const { writeHostFigures } = await import("../../dist/usage/statusline.js");
+const { scrubDeep } = await import("../../dist/execution/blobs.js");
+const { clearPricingMemo } = await import("../../dist/execution/pricing.js");
+const { writeFileSync } = await import("node:fs");
+
+const freshHome = () => mkdtempSync(join(tmpdir(), "rt-observe-"));
+const now = Date.now();
+const iso = (msAgo) => new Date(now - msAgo).toISOString();
+const line = (o) => ({ at: iso(60_000), server: "srv-00000001", kind: "meeting", ...o });
+
+function seed(home) {
+  const session = "meeting-aaaa1111";
+  appendTableLine(line({ session, agent: "designer", provider: "anthropic", model: "claude-opus-5-5", step: "turn 1", tokens: { input: 1000, output: 400, cache_read: 9000, cache_write: 500, reasoning: 120 }, tokens_prov: "measured", usd: 0.0123, usd_prov: "estimated", latency_ms: 2500 }), home);
+  appendTableLine(line({ session, agent: "skeptic", provider: "openai_compatible", model: "eu-model", step: "turn 1", tokens: { input: 2000, output: 300, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", cost: { cur: "EUR", amt: 0.0045, prov: "estimated" } }), home);
+  appendTableLine(line({ session, agent: "planner", provider: "ollama", model: "qwen3:14b", tokens: { input: 800, output: 200, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 0, usd_prov: "estimated" }), home);
+  appendTableLine(line({ session, agent: "mystery\x1b[31m‮", provider: "together", model: "x/unknown", tokens: { input: 400, output: 100, cache_read: 0, cache_write: 0 }, tokens_prov: "estimated" }), home);
+  appendTableLine(line({ session: "collab-bbbb2222", kind: "collaboration", at: iso(2 * 3600_000), agent: "cfo", provider: "anthropic", model: "claude-sonnet-5-5", step: "round 1", tokens: { input: 100, output: 50, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 0.0007, usd_prov: "estimated" }), home);
+  appendTableLine(line({ session: "meeting-old00000", at: iso(3 * 86_400_000), agent: "old", provider: "anthropic", model: "claude-sonnet-5-5", tokens: { input: 100, output: 50, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 0.0007, usd_prov: "estimated" }), home);
+  const server = newServerId();
+  writeLiveFile(server, { pid: process.pid, started: iso(120_000), sessions: [{ id: session, kind: "meeting", agents: ["designer", "skeptic", "planner", "mystery"], started: iso(120_000), maxUsd: 1, spentUsd: 0.02, phase: "running", working: [{ agent: "designer", step: "turn 2", since: iso(5_000) }] }] }, home);
+  writeHostFigures(home, { model: "Opus 5.5", cost_usd: 3.81, at: iso(4_000), quotas: [{ window: "five_hour", pct: 20 }, { window: "seven_day", pct: 61.5 }], context: { pct: 41, window: 1_000_000 } });
+  return { session, server };
+}
+
+test("a live meeting shows working agents, money per currency, local and unpriced models, quota and context", async () => {
+  const home = freshHome();
+  const { session, server } = seed(home);
+  clearObservabilityMemo();
+  const snap = await collectObservability({ home, now, self: server });
+  assert.equal(snap.v, 1);
+  assert.equal(snap.live, 1);
+  const ids = snap.sessions.map((s) => s.id);
+  assert.deepEqual(ids, [session, "collab-bbbb2222"], "the live session first, a finished one after, the three-day-old one gone");
+  const s = snap.sessions[0];
+  assert.equal(s.origin, "self");
+  assert.equal(s.phase, "running");
+  assert.equal(s.step, "turn 2");
+  assert.deepEqual(s.cap, { maxUsd: 1, spentUsd: 0.02, reached: false });
+  const row = Object.fromEntries(s.rows.map((r) => [r.key, r]));
+  assert.equal(row.designer.state, "working");
+  assert.equal(row.designer.current, "turn 2");
+  assert.equal(row.designer.tokens.reasoning, 120);
+  assert.equal(row.designer.tokens.output, 400, "reasoning stays inside output");
+  assert.equal(row.designer.cost.text, "$0.0123");
+  assert.ok(row.designer.cost.cacheSavings?.USD > 0, "cache reads saved money against new input");
+  assert.equal(row.designer.modelMs, 2500);
+  assert.equal(row.skeptic.cost.text, "€0.0045");
+  assert.equal(row.planner.local, true);
+  assert.equal(row.planner.cost.text, "free");
+  const mystery = s.rows.find((r) => r.model === "x/unknown");
+  assert.equal(mystery.label, "mystery", "escape sequences and bidi characters are removed");
+  assert.equal(mystery.cost.unpricedTokens, 500);
+  assert.equal(s.totals.cost.text, "US$0.0123 + €0.0045 + $ -- (500 tok)");
+  assert.equal(s.totals.tokens.output, 400 + 300 + 200 + 100);
+  assert.deepEqual(snap.pricing.missing, [{ provider: "together", model: "x/unknown" }]);
+  assert.match(snap.pricing.hint, /^roundtable pricing set x\/unknown --input <per-1M> --output <per-1M> --provider together$/);
+  assert.equal(snap.host.context.pct, 41);
+  assert.deepEqual(snap.quotas.map((q) => [q.window, q.pct, q.stale]), [["five_hour", 20, false], ["seven_day", 61.5, false]]);
+  assert.ok(snap.rollups.byModel.some((r) => r.label === "claude-opus-5-5"));
+  assert.equal(snap.rollups.local.tokens.input, 800);
+  assert.ok(snap.rollups.byTask.some((t) => t.label === "meeting turn 1"));
+  assert.deepEqual(scrubDeep(snap), snap, "nothing in the snapshot looks like a secret to the redactor");
+  assert.equal(snap.sessions[1].phase, "finished");
+});
+
+test("the same inputs give the same rev, and a new line changes it", async () => {
+  const home = freshHome();
+  const { session } = seed(home);
+  clearObservabilityMemo();
+  const a = await collectObservability({ home, now });
+  clearObservabilityMemo();
+  const b = await collectObservability({ home, now: now + 10 });
+  assert.equal(a.rev, b.rev);
+  appendTableLine(line({ session, agent: "designer", provider: "anthropic", model: "claude-opus-5-5", tokens: { input: 10, output: 5, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 0.0001, usd_prov: "estimated" }), home);
+  clearObservabilityMemo();
+  const c = await collectObservability({ home, now: now + 20 });
+  assert.notEqual(c.rev, a.rev);
+  assert.equal(c.sessions[0].rows.find((r) => r.key === "designer").calls, 2, "the ledger is read incrementally, without double counting");
+});
+
+test("snapshots stay within their bounds", async () => {
+  const home = freshHome();
+  for (let i = 0; i < 30; i++) appendTableLine(line({ session: `meeting-${String(i).padStart(8, "0")}`, agent: "a", provider: "anthropic", model: "claude-sonnet-5-5", tokens: { input: 10, output: 5, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 0.0001, usd_prov: "estimated" }), home);
+  clearObservabilityMemo();
+  const snap = await collectObservability({ home, now });
+  assert.equal(snap.sessions.length, 20);
+  assert.equal(snap.truncated, true);
+  assert.ok(JSON.stringify(snap).length <= 128 * 1024);
+});
+
+test("server scope keeps this server's sessions; session scope keeps one", async () => {
+  const home = freshHome();
+  const { session, server } = seed(home);
+  clearObservabilityMemo();
+  assert.deepEqual((await collectObservability({ home, now, self: server, scope: "server" })).sessions.map((s) => s.id), [session]);
+  clearObservabilityMemo();
+  assert.deepEqual((await collectObservability({ home, now, scope: "session", sessionId: "collab-bbbb2222" })).sessions.map((s) => s.id), ["collab-bbbb2222"]);
+});
+
+test("the observe tool returns the redacted snapshot, answers unchanged for its rev, and needs an id for one session", async () => {
+  const { handleToolCall } = await import("../../dist/tools.js");
+  clearObservabilityMemo();
+  const first = await handleToolCall("observe", {});
+  assert.equal(first.isError, undefined, first.content[0].text);
+  const snap = JSON.parse(first.content[0].text);
+  assert.equal(snap.v, 1);
+  assert.match(snap.rev, /^[0-9a-f]{16}$/);
+  const again = JSON.parse((await handleToolCall("observe", { since: snap.rev })).content[0].text);
+  assert.deepEqual(again, { unchanged: true, rev: snap.rev });
+  const bad = await handleToolCall("observe", { scope: "session" });
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /needs session_id/);
+  const refused = await handleToolCall("observe", { since: "../etc" });
+  assert.equal(refused.isError, true, "arguments are validated against the schema");
+});

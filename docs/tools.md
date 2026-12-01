@@ -1,6 +1,6 @@
 # MCP tool reference
 
-Generated from the registered definitions in `src/tools/*.ts` after building: **49 orchestrator tools**, of which **8** are also exposed by worker servers. Names, descriptions, argument types, nested fields, required fields and constraints below come from those schemas. Examples use placeholders for ids and complete plan text.
+Generated from the registered definitions in `src/tools/*.ts` after building: **50 orchestrator tools**, of which **8** are also exposed by worker servers. Names, descriptions, argument types, nested fields, required fields and constraints below come from those schemas. Examples use placeholders for ids and complete plan text.
 
 Use these through your MCP client; Claude Code names them `mcp__<server name>__<tool>`, for example `mcp__roundtable__start_meeting`. Omitted optional fields use the behavior described below. A nested field marked required is required only when its enclosing object/item is supplied. Null optional values are treated as absent. New contract, run and worker tools reject unknown arguments.
 
@@ -853,6 +853,26 @@ Takes no arguments. Lists the running previews and counts as use (restarts their
 `{ "preview_id": "prv-…" }` stops the preview and removes its containers and network.
 
 ## Usage
+
+### observe
+
+A live snapshot of Roundtable work for observability panels: sessions at the table and heads-down runs with their agents, tasks or steps, tokens (new input, cache reads and writes, output, reasoning), cost in each price's own currency, context use, caps, budgets and host quota. Counts, money, names and states only. scope machine (default), server (this server's sessions) or session (with session_id). Pass the last rev as since to get {unchanged: true, rev} when nothing changed.
+
+Read-only. The Claude Code pane polls it about once a second; the result is bounded (at most 20 sessions and 128 KiB) and redacted, and holds no message text, prompts or paths. See [observability](observability.md).
+
+| Argument | Type | Required | Meaning and constraints |
+| --- | --- | --- | --- |
+| `scope` | string | no | machine (default), server or session. Values: `machine`, `server`, `session`. |
+| `session_id` | string | no | scope session: the session or execution id. pattern: `^(?:[a-z][a-z0-9-]{1,63}\|exe-[0-9a-hjkmnp-tv-z]{16})$`. |
+| `since` | string | no | The rev of the snapshot already shown. pattern: `^[0-9a-f]{16}$`. |
+
+Example: `observe`
+
+```json
+{
+  "scope": "machine"
+}
+```
 
 ### usage
 

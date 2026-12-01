@@ -16,7 +16,7 @@ import { recordSessionSpend, stopCappedSession, sessionCapView } from "./session
 import { scrub } from "../security/secrets.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { agentKey } from "../agents.js";
-import { estimateUsd } from "../execution/pricing.js";
+import { estimateCost, estimateUsd } from "../execution/pricing.js";
 import { activeProviderOutcome, withProviderFailureSink, activeUsageSink, withAbortSignal, withUsageSink, type UsageReport, type UsageSink } from "../providers/usage.js";
 import { appendTableLine, newServerId, type TableLine } from "./table.js";
 import { ROUNDTABLE_HOME } from "../config.js";
@@ -189,6 +189,10 @@ export function lineFor(scope: SessionScope, r: UsageReport, server: string, at 
     if (!(est.estimated && est.usd === 0)) {
       line.usd = est.usd;
       line.usd_prov = "estimated";
+    } else {
+      // A price in another currency is recorded in that currency, never converted (caps keep their USD estimate).
+      const cost = estimateCost(r.model, { inputTokens: tokens.input, outputTokens: tokens.output, cacheReadTokens: tokens.cache_read, cacheWriteTokens: tokens.cache_write }, { provider: r.provider });
+      if (cost.known && cost.currency !== "USD" && cost.amount > 0) line.cost = { cur: cost.currency, amt: cost.amount, prov: "estimated" };
     }
   }
   if (r.tokensProvenance === "reported" && r.usd !== undefined && Number.isFinite(r.usd) && r.usd >= 0) {

@@ -54,6 +54,8 @@ interface LiveInfo {
   kind: "meeting" | "local-meeting" | "collaboration" | "ultraplan" | "duel" | "casting";
   agents: string[];
   started: string;
+  /** Its last turn is done (a completed collaboration, a finalized ultraplan) though it stays open until ended. */
+  finished?: boolean;
   mark(stopped: StoppedInfo): void;
   end(): Promise<unknown>;
 }
@@ -68,7 +70,7 @@ function sessions(): LiveInfo[] {
     out.push({ id: m.id, kind: "local-meeting", agents: [agentKey(m.agent)], started: m.startedAt.toISOString(), mark: (s) => void (m.stopped = s), end: () => endLocalMeeting(m.id, false) });
   }
   for (const c of collaborations.values()) {
-    out.push({ id: c.id, kind: "collaboration", agents: c.agents.map((a) => agentKey(a.name)), started: c.startedAt.toISOString(), mark: (s) => void (c.stopped = s), end: () => endCollaboration(c.id, false) });
+    out.push({ id: c.id, kind: "collaboration", agents: c.agents.map((a) => agentKey(a.name)), started: c.startedAt.toISOString(), ...(c.status === "completed" && { finished: true }), mark: (s) => void (c.stopped = s), end: () => endCollaboration(c.id, false) });
   }
   for (const d of liveDuels()) {
     // The duel unwinds itself once its calls are cut, so ending it needs nothing more.
@@ -80,6 +82,7 @@ function sessions(): LiveInfo[] {
       kind: "ultraplan",
       agents: [...new Set([...u.agents.map((a) => agentKey(a.name)), ...(u.planner ? [agentKey(u.planner.name)] : [])])],
       started: u.startedAt.toISOString(),
+      ...(u.status === "finalized" && { finished: true }),
       mark: (s) => void (u.stopped = s),
       end: () => endUltraplan(u.id),
     });
@@ -95,7 +98,7 @@ export function findSession(id: string): LiveInfo | undefined {
 export function liveSessions(): LiveSession[] {
   const busy = busySessions();
   const calls = inflightCalls();
-  return sessions().map((s) => ({ phase: busy.has(s.id) ? "running" : "waiting", working: calls.filter(c => c.session === s.id).slice(0, 16).map(c => ({ agent: clean(c.agent, 64), since: c.since, ...(c.step !== undefined && { step: clean(c.step, 40) }) })), id: s.id, kind: s.kind, agents: s.agents.slice(0, 32), started: s.started, ...(sessionCapView(s.id) ?? {}), ...((busy.has(s.id) || isSessionBusy(s.id)) && { busy: true }) }));
+  return sessions().map((s) => ({ phase: busy.has(s.id) ? "running" : s.finished ? "finished" : "waiting", working: calls.filter(c => c.session === s.id).slice(0, 16).map(c => ({ agent: clean(c.agent, 64), since: c.since, ...(c.step !== undefined && { step: clean(c.step, 40) }) })), id: s.id, kind: s.kind, agents: s.agents.slice(0, 32), started: s.started, ...(sessionCapView(s.id) ?? {}), ...((busy.has(s.id) || isSessionBusy(s.id)) && { busy: true }) }));
 }
 
 export interface SessionStop {

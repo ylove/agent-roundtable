@@ -241,7 +241,7 @@ export interface LiveSession {
   reached?: boolean;
   /** A turn is in flight. */
   busy?: boolean;
-  phase?: "running" | "waiting";
+  phase?: "running" | "waiting" | "finished";
   working?: Array<{ agent: string; step?: string; since: string }>;
 }
 
@@ -318,7 +318,7 @@ export function readLiveServers(now = Date.now(), home = ROUNDTABLE_HOME): LiveS
         if (typeof o?.id !== "string" || !SESSION_ID_RE.test(o.id)) continue;
         sessions.push({
           id: o.id,
-          ...(o.phase === "running" || o.phase === "waiting" ? { phase: o.phase } : {}),
+          ...(o.phase === "running" || o.phase === "waiting" || o.phase === "finished" ? { phase: o.phase } : {}),
           ...(Array.isArray(o.working) && { working: cleanWorking(o.working) }),
           kind: clean(o.kind, 40),
           agents: (Array.isArray(o.agents) ? o.agents : []).filter((a): a is string => typeof a === "string").slice(0, 32).map((a) => clean(a, 64)),

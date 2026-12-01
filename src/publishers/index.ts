@@ -117,7 +117,7 @@ export interface FinalizeResult {
  */
 export function publicLabel(raw: string): string {
   // Sanitize first: a trailing "(n/m)" part suffix must not be mistaken for a path separator.
-  let s = String(raw ?? "").replace(/\s*·\s*/g, " ").replace(/^#+\s*/, "").trim();
+  let s = String(raw ?? "").slice(0, 1000).replace(/\s*·\s*/g, " ").replace(/^#+\s*/, "").trim();
   s = s.replace(/(?:\s*\(\d+\/\d+\))+$/, "").trim();
   if (looksLikePath(s)) s = s.split(/[\\/]/).filter(Boolean).pop() ?? "";
   s = s.replace(/^subagent-/, "").replace(/\.md(?=\s|$)/i, "");

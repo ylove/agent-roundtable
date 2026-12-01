@@ -7,7 +7,7 @@ import { resolveSeats as resolveSeatsRaw, availableProviders, preflightSeats, pr
 import { DEFAULT_MODELS, resolveAnthropicModel } from '../../dist/config.js';
 import { providerHealth } from '../../dist/providers/health.js';
 beforeEach(() => providerHealth.clear());
-import { stubFetch, json } from './helpers.mjs';
+import { stubFetch, json, unpricedDefaultOpenAI } from './helpers.mjs';
 const resolveSeats = opts => resolveSeatsRaw({ routing: { config: {}, history: [] }, ...opts });
 // Discovery has its own tests; these fixtures describe an absent local server.
 const prepareSeats = (opts, checks) => prepareSeatsRaw({ ...opts, routing: { config: {}, history: [], ollama: { reachable: false, models: [] }, ...opts.routing } }, checks);
@@ -101,6 +101,7 @@ test('preflight reports every distinct pair after an auth failure without leakin
 });
 test('automatic mix preflight excludes a 401 provider and redistributes both teams', async t => {
   providerEnvironment(t);
+  await unpricedDefaultOpenAI(t);
   const calls = stubFetch(t, url => probeReply(url));
   for (const mix of ['auto', 'cheap']) {
     providerHealth.clear();

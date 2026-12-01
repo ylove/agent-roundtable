@@ -10,7 +10,7 @@ beforeEach(() => {
   providerHealth.clear();
   rmSync(join(process.env.ROUNDTABLE_HOME, 'usage'), { recursive: true, force: true });
 });
-import { stubFetch, json } from './helpers.mjs';
+import { stubFetch, json, unpricedDefaultOpenAI } from './helpers.mjs';
 const agentsDir = process.env.ROUNDTABLE_AGENTS_DIR;
 const originalKeys = Object.fromEntries(['OPENAI_API_KEY', 'TOGETHER_API_KEY', 'OPENAI_COMPATIBLE_BASE_URL', 'ROUNDTABLE_ENV_FILE', 'REPLICATE_API_TOKEN', 'ANTHROPIC_API_KEY', 'OLLAMA_URL'].map(k => [k, process.env[k]]));
 before(() => {
@@ -190,6 +190,7 @@ const preflightReply = url => url.includes('/messages')
   : json(200, { choices: [{ message: { content: 'OK' } }] });
 test('CLI mixes automatically preflight and exclude a 401 provider before calling the duel', async t => {
   deadKey(t);
+  await unpricedDefaultOpenAI(t);
   const calls = stubFetch(t, url => preflightReply(url));
   const { state, modules } = fixtureModules(), streams = io(modules);
   assert.equal(await runTableCli('duel', [...automaticRoster(), '--json', '--no-room'], streams), 0, streams.error.read());
@@ -215,6 +216,7 @@ test('explicit failing seats exit 2 with seat and provider, with or without mix'
 });
 test('--no-preflight skips mix probes; contradictory preflight flags are refused', async t => {
   deadKey(t);
+  await unpricedDefaultOpenAI(t);
   const calls = stubFetch(t, () => { throw new Error('No provider calls expected.'); });
   const { modules, state } = fixtureModules(), streams = io(modules);
   assert.equal(await runTableCli('duel', [...roster, '--no-room'], streams), 0);
@@ -233,4 +235,41 @@ test('--max-usd parses on table verbs and may override a resume cap', () => {
     }
   }
   assert.deepEqual(parseTableArgs('duel', ['--resume', 'duel-fixture', '--max-usd', '2.5']).options, { resume: 'duel-fixture', maxUsd: 2.5 });
+});
+
+function ttySink(columns = 100) {
+  let text = '';
+  return { isTTY: true, columns, rows: 40, write(s) { text += s; return true; }, on() {}, off() {}, read: () => text };
+}
+test('a table command on a terminal pins the observability panel and leaves its last frame', async t => {
+  const { modules } = fixtureModules();
+  const output = ttySink(), error = ttySink();
+  const env = process.env.CI; delete process.env.CI;
+  t.after(() => { if (env !== undefined) process.env.CI = env; });
+  assert.equal(await runTableCli('duel', [...roster, '--no-room'], { output, error, modules }), 0, error.read());
+  const text = output.read();
+  assert.match(text, /─ Roundtable · duel/);
+  assert.match(text, /\x1b\[\?2026h/, 'frames are drawn in synchronized output');
+  assert.ok(text.replace(/\x1b\[\?2026l$/, '').endsWith('\n'), 'the shell prompt starts on a new line under the final frame');
+  assert.doesNotMatch(text, /\x1b\[\?1049h/, 'no alternate screen');
+  for (const flag of ['off']) {
+    const out = ttySink();
+    assert.equal(await runTableCli('duel', [...roster, '--no-room', '--panel', flag], { output: out, error: ttySink(), modules: fixtureModules().modules }), 0);
+    assert.doesNotMatch(out.read(), /─ Roundtable/);
+  }
+  const json = ttySink();
+  assert.equal(await runTableCli('duel', [...roster, '--no-room', '--json'], { output: json, error: ttySink(), modules: fixtureModules().modules }), 0);
+  assert.doesNotMatch(json.read(), /─ Roundtable/, 'NDJSON output is never mixed with the panel');
+  const bad = io(fixtureModules().modules);
+  assert.equal(await runTableCli('duel', [...roster, '--panel', 'sometimes'], bad), 2);
+  assert.match(bad.error.read(), /--panel must be auto, on or off/);
+});
+test('--panel on prints a one-shot summary when the output is not a terminal; auto prints nothing new', async () => {
+  const on = io(fixtureModules().modules);
+  assert.equal(await runTableCli('duel', [...roster, '--no-room', '--panel', 'on'], on), 0);
+  assert.match(on.output.read(), /─ Roundtable · duel/);
+  assert.doesNotMatch(on.output.read(), /\x1b/);
+  const auto = io(fixtureModules().modules);
+  assert.equal(await runTableCli('duel', [...roster, '--no-room'], auto), 0);
+  assert.doesNotMatch(auto.output.read(), /─ Roundtable/);
 });

@@ -87,3 +87,37 @@ test("eligibility and single-flight calls use only injected transports", async (
     assert.equal(calls, 1);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
+
+test("fetched OpenRouter prices price only calls that went to OpenRouter", async (t) => {
+  const { estimateUsd, lookupPrice } = await import("../../dist/execution/pricing.js");
+  const { budgetEstimate } = await import("../../dist/providers/router.js");
+  const { sessionSpend } = await import("../../dist/usage/session-caps.js");
+  const { endpointFingerprint } = await import("../../dist/providers/health.js");
+  const { mkdirSync } = await import("node:fs");
+  const { dirname } = await import("node:path");
+  const model = "acme/shared-name";
+  const file = fetchedPath("openrouter", process.env);
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, JSON.stringify({ v: 1, source: "openrouter", fetched_at: Date.now(), models: { [`openai_compatible:${model}`]: { input: 1, output: 2, cache_read: null, cache_write: null } } }), { mode: 0o600 });
+  const before = process.env.OPENAI_COMPATIBLE_BASE_URL;
+  t.after(() => { rmSync(file, { force: true }); if (before === undefined) delete process.env.OPENAI_COMPATIBLE_BASE_URL; else process.env.OPENAI_COMPATIBLE_BASE_URL = before; clearPricingMemo(); });
+  clearPricingMemo();
+  const tokens = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
+  const at = (opts = {}) => estimateUsd(model, tokens, { provider: "openai_compatible", ...opts });
+
+  process.env.OPENAI_COMPATIBLE_BASE_URL = "https://openrouter.ai/api/v1";
+  assert.deepEqual(at(), { usd: 3, estimated: false }, "the configured endpoint is OpenRouter");
+  assert.deepEqual(at({ baseUrl: "https://other.example/v1" }), { usd: 0, estimated: true }, "a per-call URL elsewhere is not OpenRouter's price");
+  assert.deepEqual(at({ endpoint: endpointFingerprint("openai_compatible", process.env) }), { usd: 3, estimated: false }, "a ledger line recorded at the configured endpoint");
+  assert.deepEqual(at({ endpoint: null }), { usd: 0, estimated: true }, "a ledger line with no known endpoint");
+  assert.deepEqual(at({ endpoint: "0123456789abcdef" }), { usd: 0, estimated: true }, "a ledger line recorded elsewhere");
+
+  process.env.OPENAI_COMPATIBLE_BASE_URL = "https://other.example/v1";
+  assert.deepEqual(at(), { usd: 0, estimated: true }, "another endpoint serving a model of the same name stays unpriced");
+  assert.equal(lookupPrice(model, { provider: "openai_compatible" }), undefined);
+  assert.deepEqual(at({ baseUrl: "https://openrouter.ai/api/v1" }), { usd: 3, estimated: false }, "a per-call URL at OpenRouter");
+  // The cap then charges the conservative estimate, as it did before prices were fetched.
+  const line = { at: new Date().toISOString(), server: "srv-00000000", session: "meeting-x", kind: "meeting", agent: "a", provider: "openai_compatible", model, tokens: { input: 1_000_000, output: 1_000_000, cache_read: 0, cache_write: 0 }, tokens_prov: "measured" };
+  assert.equal(sessionSpend(line), budgetEstimate("openai_compatible", "no-such-model", tokens).usd);
+  assert.ok(sessionSpend(line) > 3);
+});

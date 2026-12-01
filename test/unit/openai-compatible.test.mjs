@@ -169,4 +169,34 @@ test("a reported cost is taken from OpenRouter only, and reaches the completion 
   assert.equal(reports.length, 1);
   assert.equal(reports[0].usd, 0.0123);
   assert.equal(reports[0].usdProvenance, "reported");
+  // With your own provider key, OpenRouter's fee and the provider's charge are added.
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0.001, is_byok: true, cost_details: { upstream_inference_cost: 0.02 } } }));
+  const byok = [];
+  await withUsageSink(r => byok.push(r), () => chatCompletion(messages, { provider: "openai_compatible", model: "m" }));
+  assert.ok(Math.abs(byok[0].usd - 0.021) < 1e-12);
+  // Without the flag the larger of the two stands, so a zero fee never hides the provider's charge.
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0, cost_details: { upstream_inference_cost: 0.02 } } }));
+  const fee = [];
+  await withUsageSink(r => fee.push(r), () => chatCompletion(messages, { provider: "openai_compatible", model: "m" }));
+  assert.equal(fee[0].usd, 0.02);
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0.03, cost_details: { upstream_inference_cost: 0.03 } } }));
+  const same = [];
+  await withUsageSink(r => same.push(r), () => chatCompletion(messages, { provider: "openai_compatible", model: "m" }));
+  assert.equal(same[0].usd, 0.03, "a charge repeated in both fields is counted once");
+});
+
+test("a usage object with no token counts is no usage, so the call is estimated and never recorded as free", async (t) => {
+  const { chatCompletion } = await import("../../dist/providers/index.js");
+  const { withUsageSink } = await import("../../dist/providers/usage.js");
+  for (const usage of [{}, { total_tokens: 1300 }, { prompt_tokens: -1, completion_tokens: "300" }]) {
+    stubFetch(t, () => ok("ok", { usage }));
+    const reports = [];
+    await withUsageSink(r => reports.push(r), () => chatCompletion(messages, { provider: "openai", model: "m" }));
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].usage, undefined, JSON.stringify(usage));
+  }
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 0, completion_tokens: 5 } }));
+  const counted = [];
+  await withUsageSink(r => counted.push(r), () => chatCompletion(messages, { provider: "openai", model: "m" }));
+  assert.deepEqual(counted[0].usage, { inputTokens: 0, outputTokens: 5 });
 });

@@ -191,7 +191,7 @@ export function lineFor(scope: SessionScope, r: UsageReport, server: string, at 
       line.usd_prov = "estimated";
     } else {
       // A price in another currency is recorded in that currency, never converted (caps keep their USD estimate).
-      const cost = estimateCost(r.model, { inputTokens: tokens.input, outputTokens: tokens.output, cacheReadTokens: tokens.cache_read, cacheWriteTokens: tokens.cache_write }, { provider: r.provider });
+      const cost = estimateCost(r.model, { inputTokens: tokens.input, outputTokens: tokens.output, cacheReadTokens: tokens.cache_read, cacheWriteTokens: tokens.cache_write }, { provider: r.provider, baseUrl: r.baseUrl });
       if (cost.known && cost.currency !== "USD" && cost.amount > 0) line.cost = { cur: cost.currency, amt: cost.amount, prov: "estimated" };
     }
   }

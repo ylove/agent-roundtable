@@ -85,7 +85,7 @@ The dashboard's Postmortems page is a second way to sign off in both `any` and `
 
 The route is a CSRF target. A per-start nonce in a custom header forces a CORS preflight that the server never approves. This is not a sandbox. An agent with shell access and the dashboard URL can fetch the nonce and post, just as it can run the CLI. This matches the CLI's strength. The `execute` and `execution_status` MCP tools can return the dashboard URL, including its capability token, to agents.
 
-**Migration:** lessons accepted by older versions **keep flowing into prompts** to preserve the project's established lessons. They are marked **accepted before sign-off** (`accepted_before_signoff: true` in the lessons action), and older record entries have the same label. `doctor` and `up` show an informational review notice for projects with these lessons or pending items, suggesting `roundtable postmortem pending` and `postmortem(action: "lessons")`. The notice does not change exit status. Flags do not require sign-off.
+**Migration:** lessons accepted by older versions **keep flowing into prompts** to preserve the project's established lessons. They are marked **accepted before sign-off** (`accepted_before_signoff: true` in the lessons action), and older record entries have the same label. `doctor` and `up` show an informational review notice for projects with these lessons or pending items, suggesting `roundtable postmortem pending` and `postmortem(action: "lessons")`. The notice does not change exit status. Since 2.1.2 a flag needs sign-off like every other persisted lesson; a flag written by an older version without one is kept and carries the same label.
 
 ## Reviewing dissents
 

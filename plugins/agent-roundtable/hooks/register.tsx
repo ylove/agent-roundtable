@@ -13,7 +13,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { PaneHost, PaneSnapshot, PaneTab } from '../types'
 import {
-  bandVisible, fitTabs, newWatch, paneLines, personClosed, roundtableTool, shouldAutoClose,
+  bandVisible, cut, fitTabs, newWatch, paneLines, personClosed, roundtableTool, shouldAutoClose,
   snapshotSeen, toolFinished, toolStarted,
 } from './logic.js'
 
@@ -181,12 +181,14 @@ export const register: Register = (on) => {
     if (e.viewport?.columns) pane.columns = e.viewport.columns
     if (e.viewport?.isFullscreen !== undefined) pane.docks = e.viewport.isFullscreen
     const snapshot = await read($, snapshotAtom)
-    if (e.props.hasSurvey || !bandVisible(pane.watch, pane.open, snapshot?.live ?? 0)) return next(e)
+    const live = Number.isFinite(snapshot?.live) ? Math.max(0, Math.floor(snapshot!.live)) : 0
+    if (e.props.hasSurvey || !bandVisible(pane.watch, pane.open, live)) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const cost = snapshot?.totals.cost.text ?? ''
+    // Like every pane line: control characters removed and cut, whatever server answered.
+    const cost = cut(snapshot?.totals?.cost?.text ?? '', 48)
     return (
       <Box flexDirection="row">
-        <Text dimColor wrap="truncate-end">◆ roundtable {snapshot?.live ?? 0} live{cost ? ` · ${cost}` : ''} </Text>
+        <Text dimColor wrap="truncate-end">◆ roundtable {live} live{cost ? ` · ${cost}` : ''} </Text>
         <Button key="open-roundtable-panel" label="Open panel" hotkey="o" onPress={() => openPane($, true)} />
       </Box>
     )

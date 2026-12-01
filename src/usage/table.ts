@@ -343,8 +343,6 @@ export interface StopRequest {
   id: string;
   session: string;
   agent: string;
-  step?: string;
-  cost?: { cur: string; amt: number; prov: Provenance };
   by: string;
   surface: "dashboard" | "cli" | "tool";
   at: string;

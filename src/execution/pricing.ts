@@ -220,7 +220,7 @@ export function estimateUsd(
   opts: PricingContext & { provider?: string; table?: PricingTable } = {}
 ): UsdEstimate {
   if (isFreeProvider(opts.provider, opts)) return { usd: 0, estimated: false };
-  const price = opts.table ? findPrice(model, opts.table, opts.provider)?.price : lookupPrice(model, opts)?.price;
+  const price = opts.table ? findPrice(model, opts.table, opts.provider, opts)?.price : lookupPrice(model, opts)?.price;
   // Non-USD spend remains unpriced for USD caps, budgets and routing.
   const usdPrice = !price?.currency || price.currency === "USD" ? price : undefined;
   const counts: Record<(typeof RATE_KEYS)[number], number> = {
@@ -243,15 +243,34 @@ export function estimateUsd(
   return { usd: Math.round(usd * 1e9) / 1e9, estimated };
 }
 
-function findPrice(model: string, table: PricingTable, provider?: string): { price: ModelPrice; key: string; source: PriceSource } | undefined {
+const OPENROUTER_ORIGIN = "https://openrouter.ai";
+const originOf = (raw: string | undefined): string => { try { return new URL(raw ?? "").origin; } catch { return ""; } };
+/**
+ * Fetched OpenRouter prices are that endpoint's own. They price a call only when it went to
+ * openrouter.ai: the per-call URL when there is one, else the configured endpoint (and, for a ledger
+ * line, only when the line was recorded at it). Another OpenAI-compatible endpoint serving a model of
+ * the same name stays unpriced, so caps and budgets keep their conservative estimate for it.
+ */
+function fetchedApplies(key: string, ctx: PricingContext): boolean {
+  if (!key.startsWith("openai_compatible:")) return true;
+  if (ctx.baseUrl !== undefined) return originOf(ctx.baseUrl) === OPENROUTER_ORIGIN;
+  const env = ctx.env ?? process.env;
+  if (originOf(env.OPENAI_COMPATIBLE_BASE_URL) !== OPENROUTER_ORIGIN) return false;
+  return ctx.endpoint === undefined || ctx.endpoint === endpointFingerprint("openai_compatible", env);
+}
+function findPrice(model: string, table: PricingTable, provider?: string, ctx: PricingContext = {}): { price: ModelPrice; key: string; source: PriceSource } | undefined {
   const bare = candidates(model);
+  const sources = tableSources.get(table);
   for (const key of [...(provider ? bare.map(c => `${provider}:${c}`) : []), ...bare]) {
-    if (Object.hasOwn(table, key)) return { price: table[key], key, source: tableSources.get(table)?.[key] ?? "builtin" };
+    if (!Object.hasOwn(table, key)) continue;
+    const source = sources?.[key] ?? "builtin";
+    if (source === "fetched" && !fetchedApplies(key, ctx)) continue;
+    return { price: table[key], key, source };
   }
   return undefined;
 }
-export function lookupPrice(model: string, ctx: { provider?: string } = {}) { return findPrice(model, loadPricing(), ctx.provider); }
-export function contextWindow(model: string, ctx: { provider?: string } = {}): number | undefined { return lookupPrice(model, ctx)?.price.context; }
+export function lookupPrice(model: string, ctx: PricingContext & { provider?: string } = {}) { return findPrice(model, loadPricing(), ctx.provider, ctx); }
+export function contextWindow(model: string, ctx: PricingContext & { provider?: string } = {}): number | undefined { return lookupPrice(model, ctx)?.price.context; }
 export interface CostEstimate {
   currency: string;
   amount: number;
@@ -260,7 +279,7 @@ export interface CostEstimate {
   known: boolean;
   source?: PriceSource;
 }
-export function estimateCost(model: string, tokens: TokenUsage & { reasoningTokens?: number }, ctx: { provider?: string; endpoint?: string | null } = {}): CostEstimate {
+export function estimateCost(model: string, tokens: TokenUsage & { reasoningTokens?: number }, ctx: PricingContext & { provider?: string } = {}): CostEstimate {
   if (isFreeProvider(ctx.provider, ctx)) return { currency: "USD", amount: 0, estimated: false, free: true, known: true };
   const found = lookupPrice(model, ctx);
   const price = found?.price;

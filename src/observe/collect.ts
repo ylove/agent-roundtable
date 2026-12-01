@@ -14,6 +14,8 @@ import { join } from "node:path";
 import { ROUNDTABLE_HOME } from "../config.js";
 import { budgetOf } from "../dashboard/render.js";
 import { contextWindow, estimateCost, lookupPrice } from "../execution/pricing.js";
+import { MODEL_ID } from "../execution/pricing-cache.js";
+import { PROVIDER_IDS } from "../provider-ids.js";
 import { readRunnerInfo } from "../execution/runner-launch.js";
 import { listExecutions, openExecutionStore } from "../execution/store.js";
 import type { AgentUsage, BlackboardState, ExecutionHeader } from "../execution/types.js";
@@ -49,6 +51,11 @@ const KINDS: ReadonlySet<string> = new Set(["meeting", "local-meeting", "collabo
 /** A display string: no control or bidi characters, no secrets, at most OBSERVE_LIMITS.text code points. */
 const text = (value: unknown): string => [...clean(scrub(String(value ?? ""))).replace(/\s+/g, " ").trim()].slice(0, OBSERVE_LIMITS.text).join("");
 const finite = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+/** A timestamp as ISO 8601, or undefined: a date read from a file is parsed and written again, never passed on as found. */
+const iso = (value: unknown): string | undefined => {
+  const ms = typeof value === "string" && value.length <= 64 ? Date.parse(value) : NaN;
+  return Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : undefined;
+};
 
 // ---------------------------------------------------------------------------
 // Incremental ledger reading
@@ -217,6 +224,7 @@ function finishUses(r: RowAcc): ObsModelUse[] | undefined {
 }
 
 function finishRow(r: RowAcc, state: ObsState, extra: Partial<ObsRow> = {}): ObsRow {
+  const { lastAt, currentSince, ...rest } = extra;
   const local = !!r.provider && LOCAL_PROVIDERS.has(r.provider);
   const window = r.lastModel ? contextWindow(r.lastModel, { provider: r.lastProvider }) : undefined;
   return {
@@ -227,10 +235,15 @@ function finishRow(r: RowAcc, state: ObsState, extra: Partial<ObsRow> = {}): Obs
     state, tokens: r.tokens, cost: costOf(r.money, r.tokens), calls: r.calls,
     ...(r.modelMs && { modelMs: r.modelMs }),
     ...(window && r.lastPrompt && { context: { used: r.lastPrompt, window, pct: Math.round((1000 * r.lastPrompt) / window) / 10 } }),
-    ...(r.lastAt && { lastAt: r.lastAt }),
     ...(finishUses(r) && { models: finishUses(r) }),
-    ...extra,
+    ...rest,
+    ...stamps({ lastAt: lastAt ?? r.lastAt, currentSince }),
   };
+}
+
+/** The given timestamps as ISO 8601; one that does not parse is left out. */
+function stamps<K extends string>(values: Record<K, unknown>): Partial<Record<K, string>> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, iso(v)]).filter(([, v]) => v !== undefined)) as Partial<Record<K, string>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,14 +291,14 @@ function tableSessions(lines: TableLine[], live: Map<string, LiveEntry>, o: Requ
         w ? { ...(w.step && { current: text(w.step) }), currentSince: w.since } : {});
     });
     const kind = (entry?.session.kind ?? ls[0]?.kind ?? "chat");
-    const startedAt = entry?.session.started ?? ls[0]?.at ?? new Date(o.now).toISOString();
+    const startedAt = iso(entry?.session.started) ?? iso(ls[0]?.at) ?? new Date(o.now).toISOString();
     const lastStep = [...(entry?.session.working ?? [])].map((w) => w.step).find(Boolean) ?? [...ls].reverse().find((l) => l.step)?.step;
     const totals = sumRows(rowList);
-    const tasks: ObsTask[] = [...steps.entries()].map(([step, s]) => ({ id: `${id}:${text(step)}`, title: text(step), state: done ? "done" : "running", startedAt: s.first, ...(done && { finishedAt: s.last }), tokens: s.tokens, cost: costOf(s.money, s.tokens) }));
+    const tasks: ObsTask[] = [...steps.entries()].map(([step, s]) => ({ id: `${id}:${text(step)}`, title: text(step), state: done ? "done" : "running", ...stamps({ startedAt: s.first, finishedAt: done ? s.last : undefined }), tokens: s.tokens, cost: costOf(s.money, s.tokens) }));
     out.push({
       id: text(id), kind: (KINDS.has(kind) ? kind : "chat") as ObsSessionKind,
       origin: entry?.self ? "self" : "other", ...(entry?.server && { server: text(entry.server) }),
-      phase, startedAt, ...(done && ls.length && { endedAt: ls.at(-1)!.at }),
+      phase, startedAt, ...(done && ls.length && stamps({ endedAt: ls.at(-1)!.at })),
       ...(lastStep && { step: text(lastStep) }),
       ...(entry?.session.maxUsd !== undefined && { cap: { maxUsd: entry.session.maxUsd, spentUsd: finite(entry.session.spentUsd), reached: !!entry.session.reached } }),
       rows: rowList.slice(0, OBSERVE_LIMITS.rows), ...(tasks.length && { tasks: tasks.slice(-OBSERVE_LIMITS.tasks) }), totals,
@@ -395,14 +408,14 @@ async function headsDownSessions(headers: ExecutionHeader[], o: Required<Pick<Co
       const acc = usageRow(id, id, "worker", s.budget.by_task_usage?.[id]);
       return {
         id: text(id), title: text(t.spec.title), state: t.state, ...(t.agent && { agent: text(t.agent) }),
-        ...(t.started_at && { startedAt: t.started_at }), ...(t.finished_at && { finishedAt: t.finished_at }),
+        ...stamps({ startedAt: t.started_at, finishedAt: t.finished_at }),
         tokens: acc.tokens, cost: costOf(acc.money, acc.tokens), ...(t.commands && { commands: { ...t.commands } }),
       };
     });
     const budget = budgetOf(s);
     out.push({
-      id: h.id, kind: "heads-down", origin: selfRuns.has(h.id) ? "self" : "other", phase, startedAt: h.created,
-      ...(done && endedAt && { endedAt }),
+      id: h.id, kind: "heads-down", origin: selfRuns.has(h.id) ? "self" : "other", phase, startedAt: iso(h.created) ?? new Date(o.now).toISOString(),
+      ...(done && endedAt && stamps({ endedAt })),
       ...(budget.limit !== undefined && { budget: { usd: budget.limit, spentUsd: budget.spent } }),
       rows: rows.slice(0, OBSERVE_LIMITS.rows), tasks, totals: sumRows(rows),
     });
@@ -417,19 +430,20 @@ async function headsDownSessions(headers: ExecutionHeader[], o: Required<Pick<Co
 const quotaBaseline = new Map<string, { pct: number; resets?: string }>();
 function hostAndQuotas(home: string, now: number): { host?: ObsHost; quotas: ObsQuota[] } {
   const h = readHostFigures(home, now);
-  if (!h?.at) return { quotas: [] };
+  const at = iso(h?.at);
+  if (!h || !at) return { quotas: [] };
   const stale = !!h.stale;
   const host: ObsHost = {
     ...(h.model && { model: text(h.model) }), ...(h.cost_usd !== undefined && { costUsd: h.cost_usd }),
     ...(h.context && { context: { pct: h.context.pct, ...(h.context.window && { window: h.context.window }) } }),
-    at: h.at, stale,
+    at, stale,
   };
   const quotas: ObsQuota[] = (h.quotas ?? []).map((q) => {
     const base = quotaBaseline.get(q.window);
     // A new window (it reset) or a lower reading starts a new baseline.
     if (!base || base.resets !== q.resets_at || q.pct < base.pct) quotaBaseline.set(q.window, { pct: q.pct, ...(q.resets_at && { resets: q.resets_at }) });
     const since = q.pct - (quotaBaseline.get(q.window)?.pct ?? q.pct);
-    return { source: "claude-code", window: q.window, pct: q.pct, ...(q.resets_at && { resetsAt: q.resets_at }), at: h.at!, stale, ...(since > 0 && { sinceStart: Math.round(since * 10) / 10 }) };
+    return { source: "claude-code", window: q.window, pct: q.pct, ...stamps({ resetsAt: q.resets_at }), at, stale, ...(since > 0 && { sinceStart: Math.round(since * 10) / 10 }) };
   });
   return { host, quotas };
 }
@@ -508,7 +522,12 @@ export async function collectObservability(opts: CollectOptions = {}): Promise<O
     const localTotals = sumRows(localRows);
     const missing = new Map<string, { provider: string; model: string }>();
     for (const { r } of rows) if (r.cost.unpricedTokens > 0 && r.model && missing.size < OBSERVE_LIMITS.missingPrices) missing.set(`${r.provider ?? ""}:${r.model}`, { provider: r.provider ?? "", model: r.model });
-    const first = [...missing.values()][0];
+    // The hint is a command to copy: it names a model only when the name is plain (a provider's
+    // reply chooses the model name), and a provider only when `pricing set` accepts it.
+    const plainName = [...missing.values()].find((m) => MODEL_ID.test(m.model) && /^[A-Za-z0-9]/.test(m.model));
+    const hint = !missing.size ? undefined
+      : plainName ? `roundtable pricing set ${plainName.model} --input <per-1M> --output <per-1M>${(PROVIDER_IDS as readonly string[]).includes(plainName.provider) ? ` --provider ${plainName.provider}` : ""}`
+      : "roundtable pricing set <model> --input <per-1M> --output <per-1M>";
     const snap: ObservabilitySnapshot = {
       v: 1, rev: "", at: new Date(now).toISOString(), scope, ...(opts.self && { self: { server: opts.self } }),
       live: list.filter((s) => s.phase === "running" || s.phase === "waiting").length,
@@ -522,7 +541,7 @@ export async function collectObservability(opts: CollectOptions = {}): Promise<O
       },
       totals: sumRows(rows.map(({ r }) => r)),
       ...(host && { host }), quotas,
-      pricing: { missing: [...missing.values()], ...(first && { hint: text(`roundtable pricing set ${first.model} --input <per-1M> --output <per-1M>${first.provider ? ` --provider ${first.provider}` : ""}`) }) },
+      pricing: { missing: [...missing.values()], ...(hint && { hint }) },
       ...(truncated && { truncated: true as const }),
     };
     return snap;

@@ -314,7 +314,9 @@ test("room observability routes share capability checks and follow the current d
   for (const id of ["duel-observe-mine", "duel-observe-other"]) registerDuel({ id, agents: ["a"], started: new Date().toISOString() });
   t.after(() => { unregisterDuel("duel-observe-mine"); unregisterDuel("duel-observe-other"); clearObservabilityMemo(); });
   clearObservabilityMemo();
-  assert.equal((await request("observe.json")).body.scope, "machine");
+  const early = (await request("observe.json")).body;
+  assert.equal(early.scope, "session", "the room never serves the machine-wide snapshot");
+  assert.deepEqual(early.sessions, [], "before its duel starts the room lists no session");
   await room.observer.onEvent({ ...start, id: "duel-observe-mine" });
   const response = await request("observe.json");
   assert.equal(response.status, 200);

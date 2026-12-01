@@ -86,7 +86,8 @@ export async function startRoom({ state = createRoomState(), open = false, hold 
   };
   const duelPreviews = () => duelPreviewsOf(state.id, livePreviews());
   const routes: Route[] = [
-    { path: "/observe.json", handler: async ctx => ctx.json(200, scrubDeep(await collectObservability(state.id ? { scope: "session", sessionId: state.id } : { scope: "machine" }))) },
+    // The room shows its own duel only: before the duel has an id the snapshot is empty, never the machine's.
+    { path: "/observe.json", handler: async ctx => ctx.json(200, scrubDeep(await collectObservability({ scope: "session", sessionId: state.id || "none" }))) },
     { path: "/observe.js", handler: ctx => ctx.send(200, OBSERVE_JS, "text/javascript; charset=utf-8") },
     { path: "/observe.css", handler: ctx => ctx.send(200, OBSERVE_CSS, "text/css; charset=utf-8") },
     { path: "/", handler: ctx => {

@@ -9,6 +9,7 @@
 - Detached runners and the local service keep `ROUNDTABLE_OLLAMA_DISCOVERY`, and a private env file may set it.
 - Postmortem flags need a person's sign-off before they reach later contracts and plans, like other persisted lessons.
 - `roundtable duel --replay --out` exports the winner's files from the archive itself.
+- Dependencies: the lockfile moves `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m, command injection through batch files on Windows). Roundtable reaches `cross-spawn` only through the MCP SDK to start its own Node connector host, which is not a batch file; a fresh install already resolves the fixed version.
 - Text handling: private-key redaction runs in linear time; duel archive previews and public labels bound their input; GitHub comments keep reference links, link definitions and bare URLs inert; usage ledger fields drop control and bidirectional characters.
 
 ## 2.1.1 (2026-11-28)

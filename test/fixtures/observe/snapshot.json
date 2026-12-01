@@ -54,7 +54,7 @@
             "cacheSavings": {
               "USD": 0.7578
             },
-            "text": "$0.2310"
+            "text": "$0.231"
           },
           "calls": 6,
           "modelMs": 61000,
@@ -478,7 +478,7 @@
             }
           },
           "unpricedTokens": 0,
-          "text": "$0.2310"
+          "text": "$0.231"
         },
         "calls": 6
       },
@@ -770,7 +770,7 @@
             }
           },
           "unpricedTokens": 0,
-          "text": "$0.2310"
+          "text": "$0.231"
         },
         "calls": 6
       },

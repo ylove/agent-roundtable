@@ -15,10 +15,12 @@ test("money keeps enough decimals for sub-cent prices and never converts", () =>
   assert.equal(formatMoney(0.00000012), "$0.00000012");
   assert.equal(formatMoney(1e-10), "<$0.00000001");
   assert.equal(formatMoney(0), "$0.00");
-  assert.equal(formatMoney(0.045, "EUR"), "€0.0450");
-  assert.equal(formatMoney(2.5, "USD", true), "US$2.5000");
-  assert.match(formatMoney(3, "CNY"), /^CN¥3\.0000$/);
-  assert.equal(formatMoney(1, "bogus"), "$1.0000", "an invalid code falls back to USD");
+  assert.equal(formatMoney(0.045, "EUR"), "€0.045");
+  assert.equal(formatMoney(2), "$2.00");
+  assert.equal(formatMoney(0.45), "$0.45");
+  assert.equal(formatMoney(2.5, "USD", true), "US$2.50");
+  assert.match(formatMoney(3, "CNY"), /^CN¥3\.00$/);
+  assert.equal(formatMoney(1, "bogus"), "$1.00", "an invalid code falls back to USD");
   assert.equal(currencyCode("eur"), undefined);
   assert.equal(currencyCode("EUR"), "EUR");
 });

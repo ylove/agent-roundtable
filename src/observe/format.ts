@@ -47,7 +47,7 @@ function fractionDigits(v: number): number {
 
 /**
  * An amount in its currency, with enough decimals for sub-cent prices:
- * `$1234.57`, `$0.4182`, `$0.000012`, `€0.0450`, `<$0.00000001`. Never converted.
+ * `$1234.57`, `$2.00`, `$0.4182`, `$0.000012`, `€0.045`, `<$0.00000001`. Never converted.
  */
 export function formatMoney(amount: number, currency = "USD", mixed = false): string {
   const code = currencyCode(currency) ?? "USD";
@@ -55,7 +55,8 @@ export function formatMoney(amount: number, currency = "USD", mixed = false): st
   const v = Number.isFinite(amount) && amount > 0 ? amount : 0;
   if (v === 0) return `${sym}0.00`;
   if (v < MONEY_FLOOR) return `<${sym}${MONEY_FLOOR.toFixed(8)}`;
-  return `${sym}${v.toFixed(fractionDigits(v))}`;
+  // Trailing zeros beyond the cents are dropped: $2.00, $0.45, $0.4182, $0.000012.
+  return `${sym}${v.toFixed(fractionDigits(v)).replace(/(\.\d\d\d*?)0+$/, "$1")}`;
 }
 
 /** The placeholder for money with no known price. */

@@ -13,6 +13,7 @@ The `agent-roundtable` binary is `dist/index.js`. With no arguments it starts th
 | `purge` | `<exe> --confirm` | Delete a terminal run's worktrees, branches and log. |
 | `statusline` | `[--agents N] [--plain] [--no-host]` | A Claude Code `statusLine` command: the host's line, the roundtable's spend, the busiest agents. Always exits 0. |
 | `usage` | `[--json] [--watch]` | Who is using what, on which platform, with measured / reported / estimated labels. `--watch` refreshes every 2 s. |
+| `pricing` | `list [--json]`, `set <model> --input <n> --output <n> [options]`, `unset <model> [--provider <id>]` | Inspect recent model prices and edit the private user price file. |
 | `stop` | `<agent> [--execution <exe> \| --session <id>] [--reason <text>]` | Stop one agent: a heads-down worker or an at-the-table session. |
 | `serve` | `[--detach] [--no-keep-runners] [--bind loopback\|tailnet]`, `status`, `stop`, `--print-service launchd\|systemd` | Local supervisor and read-only index. [Long-running runs](long-running.md). |
 | `down` | none | Stop the local service. Alias of `serve stop`, with the same output. |
@@ -29,7 +30,7 @@ The `agent-roundtable` binary is `dist/index.js`. With no arguments it starts th
 
 `doctor` and `up` also show an informational postmortem review notice when a project has items pending or lessons accepted before sign-off. Legacy lessons keep flowing into prompts; review with `roundtable postmortem pending --project <dir>` and `postmortem(action: "lessons", project)`. This notice does not affect exit status.
 
-These are the **16 named subcommands** for heads-down runs, usage, runtime detection and the agents library of `src/cli.ts`; no arguments is an alias for `mcp`. The binary also dispatches table and connector commands, listed next. Unknown, repeated and valueless flags are refused, except `--help` or `-h`, which print the usage (or the command's own help where it has one). `hook` and `mcp` keep strict parsing, because Claude Code reads the hook's exit code and an MCP client reads `mcp`'s stdout. Execution ids are the `exe-…` values returned by the tools, not contract ids.
+These are the named subcommands for heads-down runs, usage, runtime detection and the agents library of `src/cli.ts`; no arguments is an alias for `mcp`. The binary also dispatches table and connector commands, listed next. Unknown, repeated and valueless flags are refused, except `--help` or `-h`, which print the usage (or the command's own help where it has one). `hook` and `mcp` keep strict parsing, because Claude Code reads the hook's exit code and an MCP client reads `mcp`'s stdout. Execution ids are the `exe-…` values returned by the tools, not contract ids.
 
 ```sh
 agent-roundtable help
@@ -46,7 +47,7 @@ agent-roundtable verify <execution-id> --json
 
 `run` is detached when started by the tools and survives MCP shutdown. It recovers state before scheduling work and exits when finished or after six hours fully paused. `status` inspects the run; the MCP `execution_status` tool provides the richer focused views and ensures runner liveness.
 
-The generated worker configuration invokes `mcp --worker`; its token file is single-use and must be in the execution's expected agent directory. You normally never invoke it manually. The worker server has 8 tools and skips dotenv. The default and explicit orchestrator `mcp` forms have 49 tools and keep the host's umask. Heads-down processes (`run`, `watch`, `status`, `verify`, `purge`, worker MCP and hook) use umask 0077 and explicit private state modes.
+The generated worker configuration invokes `mcp --worker`; its token file is single-use and must be in the execution's expected agent directory. You normally never invoke it manually. The worker server has 8 tools and skips dotenv. The default and explicit orchestrator `mcp` forms have 50 tools and keep the host's umask. Heads-down processes (`run`, `watch`, `status`, `verify`, `purge`, worker MCP and hook) use umask 0077 and explicit private state modes.
 
 Exit status of the subcommands above is 0 for success, 1 for a refusal or failed verification, and 2 for usage errors or a denied hook. `statusline` always exits 0. The hook fails closed on errors. `verify` reports incomplete trailing writes separately from chain corruption. `purge` refuses running or paused runs; the confirmation flag authorizes deleting the terminal run and is audited. Abort or resume a live run through `control_execution` first.
 
@@ -84,3 +85,15 @@ See [configuration](configuration.md), [contracts and execution](heads-down.md),
 `roundtable postmortem pending [--project <dir>] [--json]` lists the current project's pending artifact ids, kinds, targets, text and hashes. A project key also works for `--project`.
 
 `roundtable postmortem signoff <pm> --by <identity> <artifact-id>... [--json]` signs off the explicit pending ids, leaving the rest pending. The identity comes from the person accepting the lessons and must match the frozen contract's orchestrator for an execution. Repeated signed-off ids are reported without reapplying them. Exit codes are 0 for success, 1 for refusal or a failed application, and 2 for usage errors. See [persisted lesson sign-off](modes/postmortem.md#signing-off-persisted-lessons).
+
+## Model pricing
+
+`roundtable pricing list [--json]` shows effective rates, currency, context and source for models in today's and yesterday's table ledger, followed by missing-price commands.
+
+```sh
+roundtable pricing set house-model --input 1 --output 4 --cache-read 0.1 --cache-write 1.25 --currency EUR --context 128000 --provider openai_compatible
+roundtable pricing list
+roundtable pricing unset house-model --provider openai_compatible
+```
+
+`set` requires input and output rates per million tokens, each finite and between 0 and 100000. Cache rates, three-letter uppercase currency (default USD), context window and provider are optional. `set` and `unset` atomically update `<ROUNDTABLE_HOME>/pricing.json` with mode 0600; they refuse with exit 2 while `ROUNDTABLE_PRICING_FILE` is set and direct you to edit that file. `roundtable pricing --help` prints all options. See [pricing configuration](configuration.md).

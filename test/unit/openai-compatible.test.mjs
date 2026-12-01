@@ -127,3 +127,76 @@ describe("parseChatCompletions", () => {
     );
   });
 });
+
+test("compatible providers separate cached input and retain reasoning within output", async () => {
+  const parse = usage => parseChatCompletions("test", "openai", new Response("", { status: 200 }), { choices: [{ message: { content: "ok" } }], usage }, "model");
+  assert.deepEqual(parse({ prompt_tokens: 1000, completion_tokens: 300, prompt_tokens_details: { cached_tokens: 600 }, completion_tokens_details: { reasoning_tokens: 120 } }).usage,
+    { inputTokens: 400, outputTokens: 300, cacheReadTokens: 600, reasoningTokens: 120 });
+  assert.deepEqual(parse({ prompt_tokens: 1000, completion_tokens: 50, prompt_cache_hit_tokens: 700, prompt_cache_miss_tokens: 300, completion_tokens_details: { reasoning_tokens: 20 } }).usage,
+    { inputTokens: 300, outputTokens: 50, cacheReadTokens: 700, reasoningTokens: 20 });
+  assert.deepEqual(parse({ prompt_tokens: 100, completion_tokens: 10 }).usage, { inputTokens: 100, outputTokens: 10 });
+  assert.deepEqual(parse({ prompt_tokens: 100, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 20, cache_write_tokens: 30 } }).usage,
+    { inputTokens: 50, outputTokens: 10, cacheReadTokens: 20, cacheWriteTokens: 30 });
+  assert.deepEqual(parse({ prompt_tokens: 100, completion_tokens: 10, prompt_tokens_details: { cached_tokens: -1, cache_write_tokens: Infinity }, completion_tokens_details: { reasoning_tokens: "4" } }).usage, { inputTokens: 100, outputTokens: 10 });
+  const { withUsageSink, reportUsage } = await import("../../dist/providers/usage.js");
+  const { lineFor } = await import("../../dist/usage/session-scope.js");
+  let report;
+  assert.equal(parse({ prompt_tokens: 100, completion_tokens: 10, cost: 0 }).usage.inputTokens, 100);
+  const result = parseChatCompletions("test", "openai_compatible", new Response("", { status: 200 }), { choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.0123 } }, "model", false, true);
+  withUsageSink(r => { report = r; }, () => reportUsage({ provider: "openai_compatible", model: "model", usage: result.usage }));
+  const line = lineFor({ session: "meeting-test", kind: "meeting", agent: "a" }, report, "srv-00000000");
+  assert.equal(report.usdProvenance, "reported");
+  assert.equal(line.usd, 0.0123);
+  assert.equal(line.usd_prov, "reported");
+  assert.equal(line.tokens_prov, "measured");
+});
+
+
+test("a reported cost is taken from OpenRouter only, and reaches the completion sink once", async (t) => {
+  const { chatCompletion } = await import("../../dist/providers/index.js");
+  const { withUsageSink } = await import("../../dist/providers/usage.js");
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0 } }));
+  const elsewhere = [];
+  await withUsageSink(r => elsewhere.push(r), () => chatCompletion(messages, { provider: "openai", model: "m" }));
+  assert.equal(elsewhere.length, 1);
+  assert.equal(elsewhere[0].usdProvenance, undefined, "another endpoint cannot set its own cost (here a zero that would dodge a cap)");
+  const before = process.env.OPENAI_COMPATIBLE_BASE_URL;
+  process.env.OPENAI_COMPATIBLE_BASE_URL = "https://openrouter.ai/api/v1";
+  t.after(() => { if (before === undefined) delete process.env.OPENAI_COMPATIBLE_BASE_URL; else process.env.OPENAI_COMPATIBLE_BASE_URL = before; });
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0.0123 } }));
+  const reports = [];
+  await withUsageSink(r => reports.push(r), () => chatCompletion(messages, { provider: "openai_compatible", model: "m" }));
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].usd, 0.0123);
+  assert.equal(reports[0].usdProvenance, "reported");
+  // With your own provider key, OpenRouter's fee and the provider's charge are added.
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0.001, is_byok: true, cost_details: { upstream_inference_cost: 0.02 } } }));
+  const byok = [];
+  await withUsageSink(r => byok.push(r), () => chatCompletion(messages, { provider: "openai_compatible", model: "m" }));
+  assert.ok(Math.abs(byok[0].usd - 0.021) < 1e-12);
+  // Without the flag the larger of the two stands, so a zero fee never hides the provider's charge.
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0, cost_details: { upstream_inference_cost: 0.02 } } }));
+  const fee = [];
+  await withUsageSink(r => fee.push(r), () => chatCompletion(messages, { provider: "openai_compatible", model: "m" }));
+  assert.equal(fee[0].usd, 0.02);
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 1000, completion_tokens: 300, cost: 0.03, cost_details: { upstream_inference_cost: 0.03 } } }));
+  const same = [];
+  await withUsageSink(r => same.push(r), () => chatCompletion(messages, { provider: "openai_compatible", model: "m" }));
+  assert.equal(same[0].usd, 0.03, "a charge repeated in both fields is counted once");
+});
+
+test("a usage object with no token counts is no usage, so the call is estimated and never recorded as free", async (t) => {
+  const { chatCompletion } = await import("../../dist/providers/index.js");
+  const { withUsageSink } = await import("../../dist/providers/usage.js");
+  for (const usage of [{}, { total_tokens: 1300 }, { prompt_tokens: -1, completion_tokens: "300" }]) {
+    stubFetch(t, () => ok("ok", { usage }));
+    const reports = [];
+    await withUsageSink(r => reports.push(r), () => chatCompletion(messages, { provider: "openai", model: "m" }));
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].usage, undefined, JSON.stringify(usage));
+  }
+  stubFetch(t, () => ok("ok", { usage: { prompt_tokens: 0, completion_tokens: 5 } }));
+  const counted = [];
+  await withUsageSink(r => counted.push(r), () => chatCompletion(messages, { provider: "openai", model: "m" }));
+  assert.deepEqual(counted[0].usage, { inputTokens: 0, outputTokens: 5 });
+});

@@ -226,7 +226,7 @@ export async function runCastingCall(opts: CastingOptions, obs: TableObserver, s
     const auditions: Record<string, string> = Object.create(null), answers: Record<string, string> = Object.create(null);
     async function turn(seat: Seat, round: string, system: string, prompt: string): Promise<string | undefined> {
       if (stopped()) return;
-      const scope = { session: id, kind: "casting", agent: seat.id };
+      const scope = { session: id, kind: "casting", step: round, agent: seat.id };
       const callStop = AbortSignal.any([stop, AbortSignal.timeout(Math.ceil(opts.turnTimeoutMs ?? 90_000))]);
       try {
         const result = await cancellable(metered(scope, () => {

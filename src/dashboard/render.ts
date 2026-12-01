@@ -1,3 +1,4 @@
+import { observeAside } from "../observe/web-assets.js";
 // ============================================================================
 // Execution dashboard: server-rendered pages
 //
@@ -288,14 +289,14 @@ export function frame(c: PageContext, page: PageKey, title: string, body: string
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     ((page === "usage" || page === "postmortems") && !c.indexBase && c.nonce ? `<meta name="roundtable-action" content="${escapeHtml(c.nonce)}">` : "") +
-    `<title>${t(title)} · ${tc(runTitle, 80)}</title><link rel="stylesheet" href="${b}static/dashboard.css"></head>` +
+    `<title>${t(title)} · ${tc(runTitle, 80)}</title><link rel="stylesheet" href="${b}static/dashboard.css">${c.indexBase ? `<link rel="stylesheet" href="${b}static/observe.css">` : ""}</head>` +
     `<body class="run-page" data-base="${b}" data-seq="${c.state.seq}" data-live="${LIVE[page]}">${c.indexBase ? siteHeader(c.indexBase, "runs") : ""}<main>` +
     `<nav class="run-nav" aria-label="This run">${nav}</nav>` +
     runMeta +
     `<p class="live" id="live" role="status" aria-live="polite">${c.indexBase ? "Read-only run record. Refreshes every 15 seconds." : page === "usage" ? "This page follows the run as it happens. The Stop buttons are the one thing it can change." : page === "postmortems" ? "This page follows the run as it happens. Review pending artifacts before signing off." : "Read-only. This page follows the run as it happens."}</p>` +
     (LIVE[page] === "swap" ? `<div id="swap">${banner(c)}${content}</div>` : banner(c) + content) +
     after +
-    `</main><script src="${b}static/dashboard.js"></script></body></html>`
+    `</main><script src="${b}static/dashboard.js"></script>${c.indexBase ? observeAside(c.indexBase + "observe.json") + `<script src="${b}static/observe.js"></script>` : ""}</body></html>`
   );
 }
 

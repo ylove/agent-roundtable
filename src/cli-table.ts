@@ -2,6 +2,7 @@ import { validateSessionCap, sessionCapView } from "./usage/session-caps.js";
 import type { DuelControls, DuelOptions, DuelResult, Seat, TableObserver } from "./table/events.js";
 import { parseFlags } from "./cli.js";
 import { clean, createNdjsonObserver, createTerminalObserver, type TerminalOutput } from "./table/terminal.js";
+import { attachCliPanel } from "./observe/cli-panel.js";
 import { readUserConfig, setUserConfig, setNotifyConfig, setSecretConfig, setConnectorConfig, unsetConfigEntry } from "./user-config.js";
 import { resolveSecret } from "./secrets/broker.js";
 import { secretReason } from "./secrets/backends.js";
@@ -35,6 +36,7 @@ const HELP = `roundtable duel <brief> --team-a <a,...> --team-b <c,...> --judges
   --max-usd <n>               stop at this spend cap; raise it on --resume to continue
   --out <dir>                  export the chosen artifact; never overwrite
   --layout auto|split|stack    terminal layout (default auto)
+  --panel auto|on|off          the live observability panel below the transcript (auto: on a terminal)
   --no-page-check              skip headless page checks
   --connectors <a,b>           let every seat call these configured MCP connectors (read-only tools unless the config lists more)
   --seat-connectors <s=a+b,...> limit a seat to some of those connectors, e.g. ada=figma,bob=jira+figma (others get all)
@@ -61,7 +63,7 @@ function quietOnClosedPipe(stream: NodeJS.WriteStream): void {
 }
 type Flags = Record<string, string | true>;
 export interface ParsedTableArgs { duelFocus?: import("./sessions/duel-focus.js").DuelFocus; topic: string; flags: Flags; options: DuelOptions; agents: string[] }
-const values = ["team-a", "team-b", "judges", "agents", "agents-dir", "rounds", "kind", "criteria", "seat", "mix", "turn-timeout", "max-seconds", "max-usd", "replay", "speed", "duel", "connectors", "seat-connectors", "stages", "resume", "out", "layout"];
+const values = ["team-a", "team-b", "judges", "agents", "agents-dir", "rounds", "kind", "criteria", "seat", "mix", "turn-timeout", "max-seconds", "max-usd", "panel", "replay", "speed", "duel", "connectors", "seat-connectors", "stages", "resume", "out", "layout"];
 const switches = ["open", "no-room", "no-hold", "json", "dry-run", "preflight", "no-preflight", "no-duel-source", "no-page-check", "human-judge"];
 const list = (value: string | true | undefined): string[] => {
   if (value === undefined) return [];
@@ -82,10 +84,11 @@ export function parseTableArgs(command: string, args: string[]): ParsedTableArgs
   try { validateSessionCap(maxUsd); } catch { throw new UsageError("--max-usd must be a positive finite number."); }
   const replay = !!(parsed.replay || parsed["dry-run"]);
   if (parsed.layout !== undefined && !["auto", "split", "stack"].includes(String(parsed.layout))) throw new UsageError("--layout must be auto, split or stack.");
+  if (parsed.panel !== undefined && !["auto", "on", "off"].includes(String(parsed.panel))) throw new UsageError("--panel must be auto, on or off.");
   if (command !== "duel" && ["stages", "human-judge", "resume", "out"].some(k => parsed[k] !== undefined)) throw new UsageError("--stages, --human-judge, --resume and --out are available for duel.");
   if (parsed.resume !== undefined) {
     if (!isDuelId(parsed.resume)) throw new UsageError("--resume requires a duel id, never a path.");
-    if (topic || Object.keys(parsed).some(k => !["resume", "open", "no-room", "no-hold", "json", "layout", "out", "max-usd"].includes(k))) throw new UsageError("--resume cannot be combined with a topic or duel options; everything comes from the checkpoint.");
+    if (topic || Object.keys(parsed).some(k => !["resume", "open", "no-room", "no-hold", "json", "layout", "out", "max-usd", "panel"].includes(k))) throw new UsageError("--resume cannot be combined with a topic or duel options; everything comes from the checkpoint.");
     if (parsed.open && parsed["no-room"]) throw new UsageError("--open requires the room.");
     return { topic: "", flags: parsed, agents: [], options: { resume: parsed.resume, ...(maxUsd !== undefined && { maxUsd }) } as DuelOptions };
   }
@@ -253,8 +256,14 @@ export async function runTableCli(command: string, args: string[], io: CliIO = {
     }
     const parsed = parseTableArgs(command, args);
     if (parsed.options.agentsDir) process.env.ROUNDTABLE_AGENTS_DIR = parsed.options.agentsDir;
-    const observer = parsed.flags.json ? createNdjsonObserver(output) : createTerminalObserver({ output, layout: (parsed.flags.layout ?? "auto") as "auto" | "split" | "stack" });
-    return await runTable(command, parsed, observer, io.modules ?? defaultModules, error, io.input ?? process.stdin);
+    // The observability panel: pinned below the transcript on a terminal; a summary when asked for elsewhere.
+    const panel = await attachCliPanel({ output, error, flag: parsed.flags.panel as string | undefined, json: !!parsed.flags.json });
+    const shown = parsed.flags.json ? createNdjsonObserver(panel.output) : createTerminalObserver({ output: panel.output, layout: (parsed.flags.layout ?? "auto") as "auto" | "split" | "stack" });
+    try {
+      return await runTable(command, parsed, panel.wrap(shown), io.modules ?? defaultModules, panel.error, io.input ?? process.stdin);
+    } finally {
+      await panel.finish();
+    }
   } catch (e) {
     const code = (e as { exitCode?: number }).exitCode === 2 ? 2 : 1;
     // Usage messages are locally generated; remote bodies may contain credentials or private paths.

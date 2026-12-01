@@ -1,4 +1,5 @@
 // --- OpenAI-compatible chat completions (OpenAI, Together AI, any /v1/chat/completions server) ---
+import { attachReportedUsd } from "./usage.js";
 import type { LLMCompletionResult, ProviderCall } from "./shared.js";
 import { assertNonEmpty, assertNotRedirect, parseBillableReply, readProviderJson, stripThinkTags } from "./shared.js";
 import { providerHttpError, withRetry } from "./retry.js";
@@ -14,7 +15,7 @@ export interface ChatCompletionsResponse {
     finish_reason?: string;
   }>;
   model?: string;
-  usage?: { prompt_tokens: number; completion_tokens: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number; prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number }; cost?: number; is_byok?: boolean; cost_details?: { upstream_inference_cost?: number | null } };
 }
 
 export function parseChatCompletions(
@@ -23,7 +24,9 @@ export function parseChatCompletions(
   response: Response,
   result: ChatCompletionsResponse,
   requestedModel: string,
-  allowToolCalls = false
+  allowToolCalls = false,
+  /** Take the reply's `usage.cost` as the call's cost: only for OpenRouter, which bills by it. */
+  trustReportedCost = false
 ): LLMCompletionResult {
   if (!response.ok || result.error) {
     const message = typeof result.error === "string" ? result.error : result.error?.message;
@@ -32,9 +35,26 @@ export function parseChatCompletions(
     throw response.ok ? new Error(text) : providerHttpError(text, response);
   }
   const model = result.model || requestedModel;
-  const usage = result.usage
-    ? { inputTokens: result.usage.prompt_tokens, outputTokens: result.usage.completion_tokens }
-    : undefined;
+  const valid = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  const u = result.usage;
+  const cached = valid(u?.prompt_tokens_details?.cached_tokens) ? u.prompt_tokens_details.cached_tokens : valid(u?.prompt_cache_hit_tokens) ? u.prompt_cache_hit_tokens : undefined;
+  const write = u?.prompt_tokens_details?.cache_write_tokens;
+  const reasoning = u?.completion_tokens_details?.reasoning_tokens;
+  // A usage object with neither count says nothing: the call is then estimated from its lengths, never recorded as zero tokens.
+  const usage = u && (valid(u.prompt_tokens) || valid(u.completion_tokens)) ? {
+    inputTokens: Math.max(0, (valid(u.prompt_tokens) ? u.prompt_tokens : 0) - (cached ?? 0) - (valid(write) ? write : 0)),
+    outputTokens: valid(u.completion_tokens) ? u.completion_tokens : 0,
+    ...(cached !== undefined && { cacheReadTokens: cached }),
+    ...(valid(write) && { cacheWriteTokens: write }),
+    ...(valid(reasoning) && { reasoningTokens: reasoning }),
+  } : undefined;
+  // A reported cost replaces the priced estimate, also for spend caps, so it is taken only from OpenRouter.
+  // With your own provider key there, `cost` is OpenRouter's fee and the provider bills the rest
+  // (`cost_details.upstream_inference_cost`): the two are added, and never count for less than either.
+  if (usage && trustReportedCost && valid(u?.cost)) {
+    const upstream = u.cost_details?.upstream_inference_cost;
+    attachReportedUsd(usage, !valid(upstream) ? u.cost : u.is_byok === true ? u.cost + upstream : Math.max(u.cost, upstream));
+  }
   return parseBillableReply({ model, usage }, () => {
     const choice = result.choices?.[0];
     const text = stripThinkTags(choice?.message?.content ?? "");
@@ -149,7 +169,7 @@ export function createOpenAICompatibleCall(spec: OpenAICompatibleSpec): Provider
         response = await globalThis.fetch(url, { ...(dispatcher && { dispatcher }), method: "POST", headers, body, signal: o.signal, redirect: "manual" });
         assertNotRedirect(spec.label, response, url);
         const result = (await readProviderJson(response)) as ChatCompletionsResponse;
-        return parseChatCompletions(spec.label, spec.provider, response, result, o.model, !!o.toolRound);
+        return parseChatCompletions(spec.label, spec.provider, response, result, o.model, !!o.toolRound, originOf(base) === "https://openrouter.ai");
       } finally {
         await response?.body?.cancel().catch(() => {});
         await dispatcher?.close();

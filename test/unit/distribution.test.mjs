@@ -23,6 +23,8 @@ const added = [
   "Dockerfile", ".dockerignore", "server.json", ".claude-plugin/marketplace.json", "scripts/sync-version.mjs",
   "plugins/agent-roundtable/.claude-plugin/plugin.json", "plugins/agent-roundtable/.mcp.json",
   "plugins/agent-roundtable/README.md", "docs/distribution.md",
+  "plugins/agent-roundtable/hooks/hooks.json", "plugins/agent-roundtable/hooks/register.tsx", "plugins/agent-roundtable/hooks/logic.js",
+  "plugins/agent-roundtable/hooks/logic.d.ts", "plugins/agent-roundtable/types/index.d.ts",
 ];
 
 test("every distribution file carries the package.json version", () => {
@@ -197,4 +199,15 @@ test("version sync updates only npx package forms in documentation and is repeat
     execFileSync(process.execPath, ["scripts/sync-version.mjs"], { cwd: fixture });
     for (const path of versionDocs) assert.equal(readFileSync(join(fixture, path), "utf8"), expected);
   } finally { rmSync(fixture, { recursive: true, force: true }); }
+});
+
+test("the Claude Code pane mod reads only the observe tool and the host's own figures", () => {
+  assert.deepEqual(json("plugins/agent-roundtable/hooks/hooks.json"), { modules: ["./register.tsx"] });
+  assert.equal(plugin.types, "./types/index.d.ts");
+  const source = text("plugins/agent-roundtable/hooks/register.tsx") + text("plugins/agent-roundtable/hooks/logic.js");
+  for (const banned of [/\bimport\(/, /\$\.http\b/, /\$\.process\b/, /\$\.fs\./, /\bfetch\(/, /engine\.create/, /\$\.agent\b/, /\$\.model\b/, /\bdeny\b/]) {
+    assert.doesNotMatch(source, banned, String(banned));
+  }
+  const calls = [...text("plugins/agent-roundtable/hooks/register.tsx").matchAll(/\$\.mcp\.call\([^,]+,\s*'([a-z_]+)'/g)].map(m => m[1]);
+  assert.deepEqual([...new Set(calls)], ["observe"], "the only MCP tool the pane calls is the read-only observe tool");
 });

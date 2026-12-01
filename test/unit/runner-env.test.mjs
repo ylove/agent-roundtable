@@ -200,3 +200,7 @@ test("runner and serve retain the Ollama discovery opt-out", async () => {
     assert.equal(ollamaDiscoveryEnabled(env), false);
   }
 });
+
+test("runner and serve retain the price-fetch disable switch", () => {
+  for (const profile of ["runner", "serve"]) assert.equal(childEnv(profile, {}, { ROUNDTABLE_PRICE_FETCH: "0" }).ROUNDTABLE_PRICE_FETCH, "0");
+});

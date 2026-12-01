@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+process.env.ROUNDTABLE_PRICE_FETCH = "0";
 const root = mkdtempSync(join(tmpdir(), "roundtable-test-env-"));
 process.env.ROUNDTABLE_HOME = join(root, "state");
 process.env.ROUNDTABLE_ACTIVITY_LOG = join(root, "activity.jsonl");

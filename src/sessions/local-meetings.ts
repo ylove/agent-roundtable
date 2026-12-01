@@ -18,7 +18,7 @@ import { childEnv } from "../security/child-env.js";
 import { mkdirPrivate } from "../security/fs-safe.js";
 import { scrubAndCap } from "../security/secrets.js";
 import { StoppedError } from "../providers/usage.js";
-import { recordCliCall, sessionSignal, stoppedOutcome, type SessionScope, type StoppedInfo } from "../usage/session-scope.js";
+import { metered, recordCliCall, sessionSignal, stoppedOutcome, type SessionScope, type StoppedInfo } from "../usage/session-scope.js";
 import { lockSession, sessionBusyMessage, withSessionLock } from "./lock.js";
 import { archiveMeeting } from "./archive.js";
 import { withoutDissentBlocks } from "./dissent-summary.js";
@@ -285,6 +285,17 @@ export async function executeClaudeCLI(
   appendSystemPrompt?: string,  // Skills and session directives (the CLI is stateless, so pass them on every call)
   meter?: SessionScope  // The session this call belongs to: its usage is recorded and a stop ends the call
 ): Promise<string> {
+  const run = () => executeClaudeCLIUnmetered(systemPromptPath, prompt, timeoutMs, appendSystemPrompt, meter);
+  return meter ? metered(meter, run) : run();
+}
+
+async function executeClaudeCLIUnmetered(
+  systemPromptPath: string,
+  prompt: string,
+  timeoutMs: number = localTimeoutMs(),
+  appendSystemPrompt?: string,  // Skills and session directives (the CLI is stateless, so pass them on every call)
+  meter?: SessionScope  // The session this call belongs to: its usage is recorded and a stop ends the call
+): Promise<string> {
   const cli = findExecutable("claude");
   if (!cli) {
     console.error("[LocalMeeting] claude CLI not found on PATH");
@@ -487,7 +498,7 @@ export async function startLocalMeeting(
     // For initial message, just pass the agenda directly
     let assistantMessage: string;
     try {
-      assistantMessage = await executeClaudeCLI(agentInfo.path, userMessage, undefined, appendSystemPrompt, { session: meetingId, kind: "local-meeting", agent });
+      assistantMessage = await executeClaudeCLI(agentInfo.path, userMessage, undefined, appendSystemPrompt, { session: meetingId, kind: "local-meeting", step: "turn 1", agent });
     } catch (e) {
       if (publicChannel) void publicChannel.finalize();
       await closePrototypeTracker(prototype, "ended");
@@ -557,7 +568,7 @@ async function runLocalMeetingTurn(meetingId: string, message: string): Promise<
   await recordMeetingCallerMessage(meeting, message, record);
   const fullPrompt = buildLocalMeetingContext(meeting, undefined, meetingPrototypeStatus(meeting));
 
-  const assistantMessage = await executeClaudeCLI(meeting.agentPromptPath, fullPrompt, undefined, meeting.appendSystemPrompt, { session: meeting.id, kind: "local-meeting", agent: meeting.agent });
+  const assistantMessage = await executeClaudeCLI(meeting.agentPromptPath, fullPrompt, undefined, meeting.appendSystemPrompt, { session: meeting.id, kind: "local-meeting", step: `turn ${Math.floor(meeting.messages.length / 2) + 1}`, agent: meeting.agent });
 
   await recordMeetingAgentReply(meeting, assistantMessage, record);
 
@@ -586,10 +597,10 @@ async function closeLocalMeeting(meetingId: string, requestSummary: boolean): Pr
   if (requestSummary && meeting.messages.length > 0) {
     const summaryPrompt = buildLocalMeetingContext(meeting) +
       "\n\n---\n\n## Request\n\nPlease provide a brief summary of what we discussed and any action items or conclusions. Do not include DISSENT tags or extraction blocks.";
-    summary = withoutDissentBlocks(await executeClaudeCLI(meeting.agentPromptPath, summaryPrompt, undefined, meeting.appendSystemPrompt, { session: meeting.id, kind: "local-meeting", agent: meeting.agent }));
+    summary = withoutDissentBlocks(await executeClaudeCLI(meeting.agentPromptPath, summaryPrompt, undefined, meeting.appendSystemPrompt, { session: meeting.id, kind: "local-meeting", step: `turn ${Math.floor(meeting.messages.length / 2) + 1}`, agent: meeting.agent }));
     if (meeting.mode === "debate") {
       const prompt = buildLocalMeetingContext(meeting) + "\n\n## Request\n\n" + buildDissentSummaryPrompt("challenger", meeting.agenda ?? "");
-      const content = await executeClaudeCLI(meeting.agentPromptPath, prompt, undefined, meeting.appendSystemPrompt, { session: meeting.id, kind: "local-meeting", agent: meeting.agent });
+      const content = await executeClaudeCLI(meeting.agentPromptPath, prompt, undefined, meeting.appendSystemPrompt, { session: meeting.id, kind: "local-meeting", step: `turn ${Math.floor(meeting.messages.length / 2) + 1}`, agent: meeting.agent });
       dissentSummaries.push({ agent: meeting.agent, content });
     }
   }

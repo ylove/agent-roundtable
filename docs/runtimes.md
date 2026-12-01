@@ -149,3 +149,5 @@ ROUNDTABLE_TEST_AGY=1 node --test test/live-agy.mjs
 ```
 
 Without that variable the dedicated smoke is skipped. No real agy is used by the unit fixtures or CI by default.
+
+Runtime `usage` accepts a `reasoningTokens` path (or alternative paths) and `reasoningInOutput` (boolean, default `true`). Reasoning is part of output and is displayed separately. Set `reasoningInOutput: false` when the runtime reports thinking separately; its reasoning count is then added to output once. For example: `"usage": {"inputTokens":"usage.input_tokens","outputTokens":"usage.output_tokens","reasoningTokens":"usage.thinking_tokens","reasoningInOutput":false}`.

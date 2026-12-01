@@ -10,7 +10,7 @@ import { argvPrompt, RUNTIME_MODEL, runtimePath, validateRuntimeSpec, type Runti
 
 export interface RuntimeResult {
   text: string;
-  usage?: { inputTokens: number; outputTokens: number };
+  usage?: { inputTokens: number; outputTokens: number; reasoningTokens?: number };
   costUsd?: number;
 }
 export interface RuntimeRunOptions { model?: string; signal?: AbortSignal; env?: NodeJS.ProcessEnv; runtimeName?: string }
@@ -170,11 +170,15 @@ export function parseRuntimeOutput(spec: RuntimeSpec, stdout: string, env: NodeJ
   const extract = (event: unknown) => {
     if (!spec.usage) return;
     const input = usageNumber(event, spec.usage.inputTokens);
-    const out = usageNumber(event, spec.usage.outputTokens);
+    const rawOut = usageNumber(event, spec.usage.outputTokens);
+    const reasoning = usageNumber(event, spec.usage.reasoningTokens);
+    const out = rawOut === undefined ? undefined : rawOut + (spec.usage.reasoningInOutput === false ? reasoning ?? 0 : 0);
     if (input !== undefined && out !== undefined && Number.isSafeInteger(input) && Number.isSafeInteger(out)) {
+      const previousReasoning = output.mode === "jsonl" ? usage?.reasoningTokens ?? 0 : 0;
       usage = output.mode === "jsonl" && usage
         ? { inputTokens: usage.inputTokens + input, outputTokens: usage.outputTokens + out }
         : { inputTokens: input, outputTokens: out };
+      if (reasoning !== undefined || previousReasoning) usage.reasoningTokens = previousReasoning + (reasoning ?? 0);
     }
     const cost = usageNumber(event, spec.usage.costUsd);
     if (cost !== undefined) costUsd = output.mode === "jsonl" ? (costUsd ?? 0) + cost : cost;

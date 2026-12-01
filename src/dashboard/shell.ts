@@ -8,6 +8,8 @@
 
 import { escapeHtml } from "../http/secure-server.js";
 
+import { observeAside, observeToggle } from "../observe/web-assets.js";
+
 export type SiteSection = "overview" | "runs" | "duels" | "escalations";
 
 /** Top-level index sections, in nav order: [key, label, path under the index base]. */
@@ -27,12 +29,12 @@ export const MARK_SVG = `<svg class="mark" viewBox="0 0 32 32" width="28" height
   }).join("") + `</svg>`;
 
 /** The header band: the mark and name at the top left (home), then the section nav. */
-export function siteHeader(indexBase: string, active?: SiteSection): string {
+export function siteHeader(indexBase: string, active?: SiteSection, observe = true): string {
   const b = escapeHtml(indexBase);
   const links = SITE_NAV.map(([key, label, path]) =>
     `<a href="${b}${path}"${key === active ? ` class="here" aria-current="page"` : ""}>${label}</a>`).join("");
   return `<header class="site-header"><div class="site-inner"><a class="brand" href="${b}">${MARK_SVG}<span>Roundtable</span></a>` +
-    `<nav class="site-nav" aria-label="Sections">${links}</nav></div></header>`;
+    `<nav class="site-nav" aria-label="Sections">${links}${observe ? observeToggle() : ""}</nav></div></header>`;
 }
 
 export interface SitePageOptions {
@@ -46,14 +48,15 @@ export interface SitePageOptions {
   /** Stylesheets and scripts under the index base, after the shared ones. */
   stylesheets?: string[];
   scripts?: string[];
+  observe?: boolean;
 }
 
 /** A complete index page: shared stylesheet and script, header band, then the content area. */
 export function sitePage(o: SitePageOptions): string {
   const b = escapeHtml(o.base);
-  const css = ["static/dashboard.css", ...(o.stylesheets ?? [])].map(p => `<link rel="stylesheet" href="${b}${escapeHtml(p)}">`).join("");
-  const js = ["static/dashboard.js", ...(o.scripts ?? [])].map(p => `<script src="${b}${escapeHtml(p)}"></script>`).join("");
+  const css = ["static/dashboard.css", ...(o.observe === false ? [] : ["static/observe.css"]), ...(o.stylesheets ?? [])].map(p => `<link rel="stylesheet" href="${b}${escapeHtml(p)}">`).join("");
+  const js = ["static/dashboard.js", ...(o.observe === false ? [] : ["static/observe.js"]), ...(o.scripts ?? [])].map(p => `<script src="${b}${escapeHtml(p)}"></script>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `${o.head ?? ""}<title>${escapeHtml(o.title)} · Roundtable</title>${css}</head>` +
-    `<body>${siteHeader(o.base, o.active)}<main>${o.body}</main>${js}</body></html>`;
+    `<body>${siteHeader(o.base, o.active, o.observe !== false)}<main>${o.body}</main>${o.observe === false ? "" : observeAside(o.base + "observe.json")}${js}</body></html>`;
 }

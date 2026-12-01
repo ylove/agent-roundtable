@@ -340,7 +340,7 @@ try {
   const serialized = JSON.stringify(tools);
 
   console.log("tools/list");
-  check("exposes 49 distinct tools", () => assert(tools.length === 49 && new Set(tools.map((t) => t.name)).size === 49, `got ${tools.length}: ${tools.map((t) => t.name).join(", ")}`));
+  check("exposes 50 distinct tools", () => assert(tools.length === 50 && new Set(tools.map((t) => t.name)).size === 50, `got ${tools.length}: ${tools.map((t) => t.name).join(", ")}`));
   check("contract and run tools are strict (additionalProperties: false)", () => {
     for (const name of ["propose_contract", "amend_contract", "freeze_contract", "file_dissent", "score_dissent", "postmortem", "hold_postmortem", ...RUN_TOOLS]) assert(byName[name]?.inputSchema?.additionalProperties === false, name);
   });
@@ -537,7 +537,7 @@ try {
     assert(ollama.isError && /Ollama is not reachable at http:\/\/127\.0\.0\.1:9/.test(ollama.text), ollama.text));
 
   const debug = await server.callTool("debug_env");
-  check("debug_env reports version 2.1.1", () => assert(/"version": "2\.1\.1"/.test(debug.text), debug.text.slice(0, 200)));
+  check("debug_env reports version 2.1.2", () => assert(/"version": "2\.1\.2"/.test(debug.text), debug.text.slice(0, 200)));
   check("debug_env reports integration config and active ultraplans", () => {
     const d = JSON.parse(debug.text);
     assert(d.skills_dir === smokeEnv.ROUNDTABLE_SKILLS_DIR && d.workspace_dir === root, debug.text);

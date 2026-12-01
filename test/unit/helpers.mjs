@@ -56,3 +56,21 @@ export function inlineProblems(html) {
   }
   return problems;
 }
+
+/**
+ * Routing ranks priced models ahead of unpriced ones. Tests about routing mechanics (preflight,
+ * redistribution) pin the default OpenAI model as unpriced, as it was when they were written, so they
+ * do not depend on the built-in price table.
+ */
+export async function unpricedDefaultOpenAI(t) {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { clearPricingMemo } = await import('../../dist/execution/pricing.js');
+  const file = join(mkdtempSync(join(tmpdir(), 'rt-pricing-')), 'pricing.json');
+  writeFileSync(file, JSON.stringify({ 'gpt-5.6-luna': { input: null, output: null } }));
+  const previous = process.env.ROUNDTABLE_PRICING_FILE;
+  process.env.ROUNDTABLE_PRICING_FILE = file;
+  clearPricingMemo();
+  t.after(() => { if (previous === undefined) delete process.env.ROUNDTABLE_PRICING_FILE; else process.env.ROUNDTABLE_PRICING_FILE = previous; clearPricingMemo(); });
+}

@@ -1,6 +1,6 @@
 # Security policy
 
-This policy covers agent-roundtable 2.1.1 and the maintained 2.x release line.
+This policy covers agent-roundtable 2.1.2 and the maintained 2.x release line.
 
 | Version | Security fixes |
 | --- | --- |

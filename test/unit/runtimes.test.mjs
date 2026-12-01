@@ -56,7 +56,7 @@ test('agy seat passes -p values on argv (a dash-leading prompt gets a leading ne
     ]);
     assert.equal(report.stdin, '');
     assert.equal(existsSync(report.cwd), false);
-    assert.deepEqual(result.usage, { inputTokens: 7709, outputTokens: 1 });
+    assert.deepEqual(result.usage, { inputTokens: 7709, outputTokens: 1, reasoningTokens: 0 });
     assert.equal(result.costUsd, undefined);
     assert.ok(!report.args.includes('--dangerously-skip-permissions'));
   }
@@ -85,7 +85,7 @@ test('agy exit-0 ERROR is a bounded scrubbed failure; SUCCESS without a reply al
   const result = await runRuntime(spec, JSON.stringify({ status: 'SUCCESS', response: 'ok', usage: {
     input_tokens: 7709, output_tokens: 1, thinking_tokens: 300, total_tokens: 8010,
   } }), { env });
-  assert.deepEqual(result.usage, { inputTokens: 7709, outputTokens: 1 });
+  assert.deepEqual(result.usage, { inputTokens: 7709, outputTokens: 301, reasoningTokens: 300 });
   assert.equal(result.costUsd, undefined);
 });
 
@@ -287,7 +287,7 @@ test('seat dispatch persists estimated and reported runtime usage/cost in the ta
   assert.equal(lines[1].tokens_prov, 'reported'); assert.equal(lines[1].tokens.input, 11); assert.equal(lines[1].usd, 0.012); assert.equal(lines[1].usd_prov, 'reported');
   assert.equal(lines[2].tokens_prov, 'reported'); assert.equal(lines[2].tokens.output, 9);
   assert.equal(lines[3].provider, 'agy'); assert.equal(lines[3].tokens_prov, 'reported');
-  assert.deepEqual(lines[3].tokens, { input: 7709, output: 1, cache_read: 0, cache_write: 0 }); assert.equal(lines[3].usd, undefined);
+  assert.deepEqual(lines[3].tokens, { input: 7709, output: 1, cache_read: 0, cache_write: 0, reasoning: 0 }); assert.equal(lines[3].usd, undefined);
   assert.ok(lines.every(l => !JSON.stringify(l).includes('Persona')));
 });
 
@@ -397,13 +397,13 @@ test('codex and gemini preserve realistic large numeric usage before scrubbing d
     const spec = { ...builtin, argv: [`large-${name}`, ...builtin.argv.slice(1)] };
     const result = await runRuntime(spec, 'Reply.', { env });
     assert.equal(result.text, 'Large usage answer.');
-    assert.deepEqual(result.usage, { inputTokens: 125678, outputTokens: 12345 });
+    assert.deepEqual(result.usage, { inputTokens: 125678, outputTokens: name === 'gemini' ? 16666 : 12345, ...(name === 'gemini' && { reasoningTokens: 4321 }) });
     if (name === 'gemini') assert.equal(result.costUsd, 0.1234);
     // The exact secret contains JSON escapes, so scrubbing must happen after decoding it.
     const secret = 'fixture-"private"-value\nwith\\escapes';
     const scrubbed = await runRuntime({ ...spec, env: ['FIXTURE_SECRET'] }, 'Reply.', { env: { ...env, FIXTURE_SECRET: secret } });
     assert.equal(scrubbed.text, 'Answer: [redacted:env:FIXTURE_SECRET]');
-    assert.deepEqual(scrubbed.usage, { inputTokens: 125678, outputTokens: 12345 });
+    assert.deepEqual(scrubbed.usage, { inputTokens: 125678, outputTokens: name === 'gemini' ? 16666 : 12345, ...(name === 'gemini' && { reasoningTokens: 4321 }) });
   }
 });
 
@@ -475,4 +475,18 @@ else console.log('Default model would succeed.');
   assert.deepEqual(warnings, []);
   assert.deepEqual(replacements, []);
   assert.equal(apiCalls, 0);
+});
+
+test('runtime reasoning paths include separate thinking exactly once', async () => {
+  const { parseRuntimeOutput } = await import('../../dist/runtimes/runner.js');
+  const spec = { argv: ['runtime'], output: { mode: 'json', path: 'text' }, usage: { inputTokens: 'usage.input', outputTokens: 'usage.output', reasoningTokens: 'usage.thinking', reasoningInOutput: false } };
+  validateRuntimeSpec(spec);
+  const stdout = JSON.stringify({ text: 'ok', usage: { input: 10, output: 5, thinking: 3 } });
+  assert.deepEqual(parseRuntimeOutput(spec, stdout).usage, { inputTokens: 10, outputTokens: 8, reasoningTokens: 3 });
+  delete spec.usage.reasoningInOutput;
+  assert.equal(parseRuntimeOutput(spec, stdout).usage.outputTokens, 5);
+  assert.throws(() => validateRuntimeSpec({ ...spec, usage: { reasoningInOutput: 'false' } }));
+  assert.throws(() => validateRuntimeSpec({ ...spec, usage: { reasoningTokens: '__proto__.x' } }));
+  const gemini = parseRuntimeOutput(BUILTIN_RUNTIMES.gemini, JSON.stringify({ response: 'ok', stats: { models: { a: { tokens: { input: 10, candidates: 5, thoughts: 3 } }, b: { tokens: { input: 20, candidates: 7, thoughts: 4 } } } } }));
+  assert.deepEqual(gemini.usage, { inputTokens: 30, outputTokens: 19, reasoningTokens: 7 });
 });

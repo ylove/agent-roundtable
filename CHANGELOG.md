@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.2 (2026-12-01)
+
+- **Observability panel.** Live cost in each price's own currency, tokens by kind (new input, cache reads and writes, output, reasoning), context use, Claude Code quota and run time, by agent, task, model and provider, in three places: a pane beside the chat in Claude Code that opens when a session starts and closes after its last turn (reopen with `/roundtable-panel`, or Ctrl+X Tab then o), a block pinned below the transcript of table commands (`--panel auto|on|off`), and a sidebar in the `roundtable serve` index and the duel room. A new read-only `observe` MCP tool serves the snapshot. See [observability](docs/observability.md).
+- **Prices with currencies.** A price may carry an ISO currency and a context window, and keys may be provider-qualified. Built-in prices now cover OpenAI, DeepSeek and one Replicate model, each with its source and date. A private `<ROUNDTABLE_HOME>/pricing.json` and `roundtable pricing list|set|unset` add your own, and published OpenRouter and Together prices are fetched at most daily (`ROUNDTABLE_PRICE_FETCH=0` turns this off). Totals are shown per currency, never converted; caps and budgets stay in USD. Provider judgment sees the new prices, so seats may route to newly priced models.
+- **Token detail.** Cached and cache-write input and reasoning tokens are read from OpenAI-compatible replies, OpenRouter's reported cost is used for OpenRouter calls, and Antigravity thinking tokens are counted. The Codex worker no longer counts cached input twice or adds reasoning on top of output. Local-meeting turns are recorded in the usage ledger, and heads-down runs keep usage per task.
+- `max_usd` spend caps now hold for the whole session for meetings, local meetings, collaborations and ultraplans started through MCP.
+- Detached runners and the local service keep `ROUNDTABLE_OLLAMA_DISCOVERY`, and a private env file may set it.
+- Postmortem flags need a person's sign-off before they reach later contracts and plans, like other persisted lessons.
+- `roundtable duel --replay --out` exports the winner's files from the archive itself.
+- Dependencies: the lockfile moves `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m, command injection through batch files on Windows). Roundtable reaches `cross-spawn` only through the MCP SDK to start its own Node connector host, which is not a batch file; a fresh install already resolves the fixed version.
+- Text handling: private-key redaction runs in linear time; duel archive previews and public labels bound their input; GitHub comments keep reference links, link definitions and bare URLs inert; usage ledger fields drop control and bidirectional characters.
+
 ## 2.1.1 (2026-11-28)
 
 - Print the usage for `roundtable --help` and `-h` instead of starting the MCP server, and print help for `<command> --help` on commands that answered it with a usage error (#290)

@@ -299,7 +299,7 @@ test("agy: sandboxed driver-side submit, reported tokens, sign-in auth and no in
   assert.equal(result.ok, true);
   assert.equal(result.submitted, true);
   assert.equal(result.usage_estimated, false);
-  assert.deepEqual(result.usage, { inputTokens: 7709, outputTokens: 1 });
+  assert.deepEqual(result.usage, { inputTokens: 7709, outputTokens: 21, reasoningTokens: 20 });
   assert.equal(result.cost_usd, undefined);
   assert.match(workerProtocol("api", "runtime:agy"), /You have no roundtable tools/);
   assert.match(confinementNote("agy", worker.workerProfile("agy")), /agy's own sandbox flag/);

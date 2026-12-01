@@ -1,6 +1,6 @@
 {
   "name": "agent-roundtable",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "Multi-agent meetings, duels and collaborations over MCP",
   "author": {
     "name": "Yitz Jordan",
@@ -15,5 +15,6 @@
     "agents",
     "collaboration",
     "duel"
-  ]
+  ],
+  "types": "./types/index.d.ts"
 }

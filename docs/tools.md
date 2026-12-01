@@ -912,7 +912,7 @@ Postmortem mode: while testing sends fixers back, you keep a running draft of ev
 | `finding.summary` | string | yes | What went wrong, in at most 600 characters. maxLength: `600`. |
 | `finding.detected_by` | string | yes | The check, test or reviewer that caught it. maxLength: `300`. |
 | `finding.responsible` | array of string | yes | The agents whose work was sent back: persona names, or "orchestrator" for your own part. maxItems: `20`. |
-| `finding.category` | string | yes | prompt_misread, project_misread, contract_ambiguity, implementation, test_gap or process. The first three are flagged and warn future plans. Values: `prompt_misread`, `project_misread`, `contract_ambiguity`, `implementation`, `test_gap`, `process`. |
+| `finding.category` | string | yes | prompt_misread, project_misread, contract_ambiguity, implementation, test_gap or process. The first three are flagged; once a person signs the flag off, it warns future plans. Values: `prompt_misread`, `project_misread`, `contract_ambiguity`, `implementation`, `test_gap`, `process`. |
 | `finding.task` | string | no | The heads-down task id, when the finding is about one. |
 | `finding.evidence` | array of string | no | Refs only: sha256: blob refs, event ids, commit shas or repository paths. Command output is refused. maxItems: `20`. |
 | `finding_id` | string | no | fix: the finding (pmf-…). maxLength: `40`. |

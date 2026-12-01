@@ -446,7 +446,7 @@ test("conclude applies only the accepted artifacts, with a backup, audit entries
   assert.equal(existsSync(join(projectDir(held.project), "memory")), false);
   // Audit: one postmortem.applied per accepted artifact, with the artifact's hash and the target path.
   const audit = readdirSync(AUDIT_DIR).map((n) => readFileSync(join(AUDIT_DIR, n), "utf8")).join("\n").split("\n").filter((l) => l.includes("postmortem.applied") && l.includes(held.pm));
-  assert.equal(audit.length, 4);
+  assert.equal(audit.length, 5, "the accepted artifacts and the flag signed off with the same identity");
   assert.ok(audit.some((l) => l.includes(join(AGENTS_DIR, "builder.md")) && /"hash":"[0-9a-f]{64}"/.test(l)));
   // The run's log records the conclusion with counts, and the record blob holds the readable record.
   const concluded = (await run.store.events({ types: ["postmortem.concluded"] }))[0];

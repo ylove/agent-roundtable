@@ -51,7 +51,7 @@ export interface UserConfig {
   secrets?: Record<string, string>; connectors?: Record<string, ConnectorSpec>;
 }
 type Environment = Record<string, string | undefined>;
-const allowedKeys = new Set(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "REPLICATE_API_TOKEN", "ROUNDTABLE_OLLAMA_DISCOVERY"]);
+const allowedKeys = new Set(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "REPLICATE_API_TOKEN", "ROUNDTABLE_OLLAMA_DISCOVERY", "ROUNDTABLE_PRICE_FETCH"]);
 // The endpoint and its key travel together, and only when the launcher set neither.
 const endpointPair = ["OPENAI_COMPATIBLE_BASE_URL", "OPENAI_COMPATIBLE_API_KEY"];
 // Settings the package .env honours in addition to the pointed file's keys.

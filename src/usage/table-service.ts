@@ -179,9 +179,12 @@ export function startTableService(o: TableServiceOptions = {}): TableService {
     try {
       const live = liveSessions();
       writeLiveFile(serverId, { pid: process.pid, started, sessions: live }, home);
-      const active = activeLiveSessionIds();
-      sweepControllers(active);
-      sweepSessionCaps(active);
+      // A session is held while it is listed (meetings, collaborations, ultraplans, duels), counted for
+      // admission (autonomous runs and openings), has a turn in flight or holds its session lock.
+      const keep = new Set([...activeLiveSessionIds(), ...live.map((s) => s.id), ...busySessions()]);
+      const held = (id: string): boolean => keep.has(id) || isSessionBusy(id);
+      sweepControllers(held);
+      sweepSessionCaps(held);
       warned = false;
     } catch (e) {
       if (!warned) console.error(`[Usage] live file not written: ${e instanceof Error ? e.message : String(e)}`);

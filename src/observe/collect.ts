@@ -9,7 +9,7 @@
 // ============================================================================
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { ROUNDTABLE_HOME } from "../config.js";
 import { budgetOf } from "../dashboard/render.js";
@@ -19,6 +19,7 @@ import { PROVIDER_IDS } from "../provider-ids.js";
 import { readRunnerInfo } from "../execution/runner-launch.js";
 import { listExecutions, openExecutionStore } from "../execution/store.js";
 import type { AgentUsage, BlackboardState, ExecutionHeader } from "../execution/types.js";
+import { openRegularFile } from "../security/fs-safe.js";
 import { scrub } from "../security/secrets.js";
 import { persistedLiveDuels } from "../table/live-duels.js";
 import { clean } from "../table/text.js";
@@ -68,15 +69,15 @@ const tails = new Map<string, Tail>();
 /** The ledger lines of a day file, reading only bytes appended since the last call. */
 function tailDay(home: string, d: string): TableLine[] {
   const path = join(usageDir(home), `table-${d}.jsonl`);
-  let size = 0, ino = 0;
-  try { const st = statSync(path); if (!st.isFile()) return []; size = st.size; ino = st.ino; } catch { tails.delete(path); return []; }
+  // One descriptor: the type, size and bytes read are those of the same open file (never a symlink).
+  let opened: ReturnType<typeof openRegularFile>;
+  try { opened = openRegularFile(path, { noFollow: true }); } catch { tails.delete(path); return []; }
+  const { fd, stat } = opened;
+  const size = stat.size;
   let t = tails.get(path);
-  if (!t || t.ino !== ino || size < t.size) t = { size: 0, ino, rest: "", lines: [] };
-  if (size > t.size) {
-    let fd: number | undefined;
-    try {
-      fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-      if (!fstatSync(fd).isFile()) return [];
+  if (!t || t.ino !== stat.ino || size < t.size) t = { size: 0, ino: stat.ino, rest: "", lines: [] };
+  try {
+    if (size > t.size) {
       // At most 16 MB per read, like readTableLines; a bigger gap starts from its last 16 MB.
       const from = Math.max(t.size, size - 16 * 1024 * 1024);
       const buf = Buffer.alloc(size - from);
@@ -91,8 +92,8 @@ function tailDay(home: string, d: string): TableLine[] {
       }
       if (t.lines.length > MAX_LINES) t.lines.splice(0, t.lines.length - MAX_LINES);
       t.size = from + got;
-    } catch { return t.lines; } finally { if (fd !== undefined) closeSync(fd); }
-  }
+    }
+  } catch { return t.lines; } finally { closeSync(fd); }
   tails.set(path, t);
   return t.lines;
 }

@@ -191,3 +191,25 @@ test("the price hint names a model only when its name is plain, and timestamps a
   snap = await collectObservability({ home, now, scope: "session", sessionId: plain });
   assert.match(snap.pricing.hint, /^roundtable pricing set (acme\/model-1 --input <per-1M> --output <per-1M> --provider openai_compatible|claude-cli --input <per-1M> --output <per-1M>)$/);
 });
+
+test("a ledger day file that is a symlink or not a regular file is never read", async () => {
+  const { symlinkSync, mkdirSync, renameSync } = await import("node:fs");
+  const { usageDir, day } = await import("../../dist/usage/table.js");
+  const home = freshHome();
+  const elsewhere = freshHome();
+  const session = "meeting-link0000";
+  // A real ledger written elsewhere, then linked into this home's usage directory.
+  appendTableLine(line({ session, agent: "ada", provider: "anthropic", model: "claude-sonnet-5-5", tokens: { input: 100, output: 10, cache_read: 0, cache_write: 0 }, tokens_prov: "measured", usd: 1, usd_prov: "estimated" }), elsewhere);
+  mkdirSync(usageDir(home), { recursive: true, mode: 0o700 });
+  const name = `table-${day(now - 60_000)}.jsonl`;
+  symlinkSync(join(usageDir(elsewhere), name), join(usageDir(home), name));
+  clearObservabilityMemo();
+  assert.deepEqual((await collectObservability({ home, now })).sessions, [], "a symlinked ledger is not followed");
+  clearObservabilityMemo();
+  assert.equal((await collectObservability({ home: elsewhere, now })).sessions.length, 1, "the real file is read");
+  // A directory in the ledger's place is skipped too.
+  const other = freshHome();
+  mkdirSync(join(usageDir(other), name), { recursive: true });
+  clearObservabilityMemo();
+  assert.deepEqual((await collectObservability({ home: other, now })).sessions, []);
+});

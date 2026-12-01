@@ -1,3 +1,6 @@
+import { collectObservability } from "../observe/collect.js";
+import { OBSERVE_CSS, OBSERVE_JS } from "../observe/web-assets.js";
+import { scrubDeep } from "../execution/blobs.js";
 // ============================================================================
 // Read-only home index and execution pages, behind the SecureServer capability
 // ============================================================================
@@ -218,9 +221,16 @@ async function indexRuns(): Promise<IndexRun[]> {
   return runs;
 }
 
-export function indexRoutes(): Route[] {
+export function indexRoutes(bindAddress = "127.0.0.1"): Route[] {
   return [
     previewScreenshotRoute(livePreviews),
+    { path: "/observe.json", async handler(c) {
+      const snapshot = { ...await collectObservability({ scope: "machine" }) };
+      const { host, quotas, ...publicSnapshot } = snapshot;
+      c.json(200, scrubDeep(bindAddress === "127.0.0.1" || bindAddress === "::1" ? snapshot : publicSnapshot));
+    } },
+    { path: "/static/observe.js", handler: c => c.send(200, OBSERVE_JS, "text/javascript; charset=utf-8") },
+    { path: "/static/observe.css", handler: c => c.send(200, OBSERVE_CSS, "text/css; charset=utf-8") },
     { path: "/static/dashboard.css", handler: c => c.send(200, DASHBOARD_CSS, "text/css; charset=utf-8") },
     { path: "/static/dashboard.js", handler: c => c.send(200, POLL_JS, "text/javascript; charset=utf-8") },
     { path: "/", async handler(c) {
@@ -239,6 +249,7 @@ export function indexRoutes(): Route[] {
       if (!EXECUTION_ID_RE.test(id) || !(await listExecutions()).some(h => h.id === id)) return c.notFound();
       const store = await openExecutionStore(id);
       if (path === "static/dashboard.css" || path === "static/dashboard.js") return c.send(200, path.endsWith("css") ? DASHBOARD_CSS : POLL_JS, path.endsWith("css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8");
+      if (path === "static/observe.js" || path === "static/observe.css") return c.send(200, path.endsWith("css") ? OBSERVE_CSS : OBSERVE_JS, path.endsWith("css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8");
       const state = await store.state();
       const last = (await store.events({ sinceSeq: Math.max(0, state.seq - 1) })).at(-1);
       const context = { state, lastEvent: last?.ts, header: store.header(), base: `${c.base}x/${id}/`, indexBase: c.base, runner: runnerHealth(store) };
@@ -253,5 +264,5 @@ export function indexRoutes(): Route[] {
 }
 
 export function startIndex(bindAddress = "127.0.0.1"): Promise<SecureServer> {
-  return SecureServer.start({ name: "Roundtable index", bindAddress, routes: indexRoutes() });
+  return SecureServer.start({ name: "Roundtable index", bindAddress, routes: indexRoutes(bindAddress) });
 }

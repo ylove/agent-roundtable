@@ -34,9 +34,10 @@ export function validateDuelOutputDir(path: string): void {
 }
 
 /** Publish a complete private tree atomically. A nonempty directory or a symlink cannot be replaced by this directory rename. */
-export function exportChosenArtifact(chosen: ChosenArtifact, path: string): void {
+export function exportChosenArtifact(id: string, chosen: ChosenArtifact, path: string): void {
+  if (!isDuelId(id) || chosen.dir !== `duels/${id}/chosen`) throw new Error("Invalid chosen artifact directory.");
   if (validatePath(chosen.dir) || chosen.files.some(p => validatePath(p))) throw new Error("Invalid chosen artifact path.");
-  const source = chosen.dir.split("/").reduce((parent, segment) => {
+  const source = ["duels", id, "chosen"].reduce((parent, segment) => {
     const next = join(parent, segment), stat = lstatSync(next);
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Chosen artifact directory is not a real directory.");
     return next;
@@ -55,7 +56,13 @@ export function exportChosenArtifact(chosen: ChosenArtifact, path: string): void
       return { path: name, content: readFileSync(fd) };
     } finally { closeSync(fd); }
   });
-  if (files.reduce((n, f) => n + f.content.length, 0) > DUEL_MAX_BYTES) throw new Error("Chosen artifact exceeds 40 KB.");
+  exportArtifactFiles(files, path);
+}
+
+/** Validate and publish supplied contents through a private staging directory. */
+export function exportArtifactFiles(files: { path: string; content: string | Buffer }[], path: string): void {
+  for (const file of files) if (validatePath(file.path)) throw new Error("Invalid chosen artifact path.");
+  if (files.reduce((n, f) => n + Buffer.byteLength(f.content), 0) > DUEL_MAX_BYTES) throw new Error("Chosen artifact exceeds 40 KB.");
   const dest = resolve(path);
   validateDuelOutputDir(dest);
   mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });

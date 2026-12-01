@@ -91,6 +91,8 @@ The file also accepts [routing overrides](providers.md#provider-judgment) under 
 - `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_MODEL`
 - `ROUNDTABLE_ANTHROPIC_MODEL`, `ROUNDTABLE_OPENAI_MODEL`, `ROUNDTABLE_TOGETHER_MODEL`, `ROUNDTABLE_REPLICATE_MODEL`, `ROUNDTABLE_OLLAMA_MODEL`, `ROUNDTABLE_EXECUTION_MODEL`
 
+- `ROUNDTABLE_OLLAMA_DISCOVERY`
+
 **Package `.env`.** An untracked package `.env` may copy the same keys plus the settings `.env.example` documents: `OLLAMA_URL`, `ROUNDTABLE_AGENTS_DIR`, `ROUNDTABLE_MAX_TOKENS`, `ROUNDTABLE_LLM_TIMEOUT_MS`, `ROUNDTABLE_PUBLISHER`, `ROUNDTABLE_NTFY_URL`, `ROUNDTABLE_PUBLIC_TOPIC_PREFIX` and `ROUNDTABLE_PUBLISH_FLUSH_TIMEOUT_MS`. When git tracks the file, none of it is applied and one path-free warning is printed; move the settings to an untracked file. Other `ROUNDTABLE_*` settings in `.env.example` belong in the launcher's environment.
 
 From either file, other credentials, `NODE_*`, proxy settings, `ROUNDTABLE_*` security switches, executable paths and other URLs are ignored. Parsing copies only the allowed keys. Existing values, including empty values, are preserved. Precedence is the launcher's environment, then package `.env`, then the pointed file.

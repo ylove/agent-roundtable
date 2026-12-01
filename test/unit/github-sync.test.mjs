@@ -368,7 +368,7 @@ test("gh sync: everything posted is redacted and escaped; diffs and output are n
   // GitHub auto-links that would notify people or backlink other issues from the user's account.
   assert.equal(
     ghText("see #12, acme/app#3, GH-4 and https://github.com/acme/app/issues/9 (cc @bob)"),
-    `see #${Z}12, acme/app#${Z}3, GH-${Z}4 and https://github${Z}.com/acme/app/issues/9 (cc @${Z}bob)`
+    `see #${Z}12, acme/app#${Z}3, GH-${Z}4 and https:${Z}//github${Z}.com/acme/app/issues/9 (cc @${Z}bob)`
   );
   assert.equal(ghText("a <b> & @x"), `a &lt;b&gt; &amp; @${Z}x`);
 });
@@ -585,5 +585,13 @@ test("gh sync: Markdown images and links in progress notes stay plain text", asy
   assert.ok(body.includes('!\u200d[status]\u200d('));
   assert.ok(body.includes('[log]\u200d('));
   assert.doesNotMatch(body, /!\[|\]\s*\(/);
-  assert.equal(ghText('[label] \n (https://example.test)'), '[label]\u200d \n (https://example.test)');
+  assert.equal(ghText('[label] \n (https://example.test)'), '[label]\u200d \n (https:\u200b//example.test)');
+});
+
+test("ghText keeps reference links, definitions and bare URLs inert", () => {
+  for (const input of ["[build log][ref]\n\n[ref]: https://attacker.example/login", "see https://attacker.example/login", "   [x]: http://a.example"]) {
+    const out = ghText(input);
+    assert.doesNotMatch(out, /\]\s*\[|^ {0,3}\[[^\]\n]+\]:|https?:\/\//m);
+    assert.ok(out.includes(":\u200b//"));
+  }
 });

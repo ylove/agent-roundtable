@@ -429,3 +429,11 @@ test("dissent call provenance renders escaped data on the Usage page and in hand
   const md = buildRunHandoff(handoffState);
   assert.ok(md.includes('critic\\\\\\|'), "existing handoff consumer escapes backslashes before pipes");
 });
+
+test("ledger fields remove terminal and directional formatting controls", () => {
+  const dir = home();
+  T.appendTableLine({ at: new Date().toISOString(), server: "srv-aaaaaaaa", session: "meeting-aaaaaaaa", kind: "meeting", agent: "cfo", provider: "p", model: "m\x1b[31mx\u202e",
+    tokens: { input: 1, output: 2, cache_read: 0, cache_write: 0 }, tokens_prov: "measured" }, dir);
+  const line = JSON.parse(readFileSync(join(dir, "usage", `table-${T.day()}.jsonl`), "utf8"));
+  assert.equal(line.model, "mx");
+});

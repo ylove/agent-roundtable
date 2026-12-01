@@ -18,6 +18,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { ROUNDTABLE_HOME } from "../config.js";
 import { mkdirPrivate, writeFileAtomic } from "../security/fs-safe.js";
+import { clean as cleanText } from "../table/text.js";
 import { scrub } from "../security/secrets.js";
 import type { Provenance } from "./types.js";
 import { num } from "./types.js";
@@ -49,7 +50,7 @@ export function day(ms: number = Date.now()): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-const clean = (s: unknown, max: number): string => scrub(String(s ?? "")).replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
+const clean = (s: unknown, max: number): string => cleanText(scrub(String(s ?? ""))).replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
 
 // ---------------------------------------------------------------------------
 // Ledger lines

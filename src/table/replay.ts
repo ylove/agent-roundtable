@@ -177,7 +177,11 @@ export async function replayDuel(
   }
   const start = archive.events[0] as Extract<TableEvent, { type: "start" }>;
   const end = archive.events.at(-1) as Extract<TableEvent, { type: "end" }>;
-  return { id: start.id, winner: end.winner, tally: end.tally, aborted: end.aborted ?? false, archivePath,
+  const chosenFiles = end.chosen && archive.prototypes.find(p => {
+    const event = archive.events[p.eventIndex];
+    return p.team === end.chosen!.team && event.type === "prototype" && event.version === end.chosen!.version;
+  })?.files;
+  return { chosenFiles, id: start.id, winner: end.winner, tally: end.tally, aborted: end.aborted ?? false, archivePath,
     ...(end.metrics && { metrics: end.metrics }), ...(end.chosen && { chosen: end.chosen }),
     ...(end.decidedBy && { decidedBy: end.decidedBy }), ...(end.resumable !== undefined && { resumable: end.resumable }) };
 }

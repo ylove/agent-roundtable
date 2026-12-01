@@ -19,7 +19,7 @@ export function secretKeyName(name: string): boolean {
   return SECRET_KEY_RE.test(name.replace(ID_RUN, ""));
 }
 
-type Replace = (re: RegExp, kind: string, fn?: (match: string, ...groups: string[]) => string | null) => void;
+type Replace = (re: RegExp | ((text: string, replacement: () => string) => string), kind: string, fn?: (match: string, ...groups: string[]) => string | null) => void;
 
 export function redactWith(input: string, rules: (rep: Replace) => void): RedactionResult {
   const counts: Record<string, number> = {};
@@ -28,6 +28,7 @@ export function redactWith(input: string, rules: (rep: Replace) => void): Redact
     counts[kind] = (counts[kind] ?? 0) + 1;
   };
   const rep: Replace = (re, kind, fn) => {
+    if (typeof re === "function") { text = re(text, () => { bump(kind); return mark(kind); }); return; }
     text = text.replace(re, (...args: unknown[]) => {
       const match = args[0] as string;
       const groups = args.slice(1, -2).filter((g) => typeof g === "string") as string[];
@@ -55,10 +56,29 @@ export function redactSecretTokens(input: string): RedactionResult {
 }
 
 function redactPrivateKeys(rep: Replace): void {
-  // PEM private keys first (whole block, including JSON-escaped "\\n" bodies; then a dangling
-  // header whose END marker was cut off), so the key=value rule below only sees the marker.
-  rep(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "private_key");
-  rep(/-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\s\\]*/g, "private_key");
+  rep((text, replacement) => {
+    const begin = /-----BEGIN [A-Z ]*PRIVATE KEY-----/g;
+    const end = /-----END [A-Z ]*PRIVATE KEY-----/g;
+    const body = /[A-Za-z0-9+/=\s\\]*/y;
+    const parts: string[] = [];
+    let cursor = 0, noEnd = false, header: RegExpExecArray | null;
+    // Each consumed block advances both searches; an absent END is searched for only once.
+    while ((header = begin.exec(text))) {
+      parts.push(text.slice(cursor, header.index), replacement());
+      end.lastIndex = begin.lastIndex;
+      const footer = noEnd ? null : end.exec(text);
+      if (footer) cursor = end.lastIndex;
+      else {
+        noEnd = true;
+        body.lastIndex = begin.lastIndex;
+        body.exec(text);
+        cursor = body.lastIndex;
+      }
+      begin.lastIndex = cursor;
+    }
+    parts.push(text.slice(cursor));
+    return parts.join("");
+  }, "private_key");
 }
 
 function redactJWTs(rep: Replace): void {

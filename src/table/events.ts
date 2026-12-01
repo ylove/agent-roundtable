@@ -1,6 +1,6 @@
 import { PROVIDER_IDS } from "../config.js";
 import { getRuntime } from "../runtimes/registry.js";
-import type { PrototypeKind } from "../prototypes/parse.js";
+import type { PrototypeFile, PrototypeKind } from "../prototypes/parse.js";
 
 /** What a duel's teams build: the same kinds prototype mode supports. */
 export type DuelKind = PrototypeKind;
@@ -250,6 +250,8 @@ export interface DuelResult {
   aborted: boolean;
   decidedBy?: "judges" | "human";
   chosen?: ChosenArtifact;
+  /** Stored contents selected from a validated replay archive. */
+  chosenFiles?: PrototypeFile[];
   /** Stopped with a checkpoint; resume with `resume: <id>`. */
   resumable?: boolean;
   metrics?: Record<"A" | "B", TeamMetrics>;

@@ -210,16 +210,16 @@ test('--out exports only into absent or empty real directories and refuses symli
   const root=await mkdtemp(join(tmpdir(),'duel-out-'));t.after(async()=>{const{rm}=await import('node:fs/promises');await rm(root,{recursive:true,force:true});});
   for(const name of ['new','empty']){
     const out=join(root,name);if(name==='empty')await mkdir(out);
-    exportChosenArtifact(result.chosen,out);
+    exportChosenArtifact(result.id,result.chosen,out);
     assert.match(await readFile(join(out,'document.md'),'utf8'),/A stage 2/);
     assert.equal((await stat(join(out,'document.md'))).mode & 0o777,0o600);
-    assert.throws(()=>exportChosenArtifact(result.chosen,out),/empty real directory/);
+    assert.throws(()=>exportChosenArtifact(result.id,result.chosen,out),/empty real directory/);
   }
   const symlinkPath=join(root,'link');await symlink(join(root,'empty'),symlinkPath);
   assert.throws(()=>validateDuelOutputDir(symlinkPath),/symlinks/);
   const file=join(root,'file');await writeFile(file,'keep');assert.throws(()=>validateDuelOutputDir(file),/empty real/);
   assert.equal(await readFile(file,'utf8'),'keep');
-  assert.throws(()=>exportChosenArtifact({...result.chosen,files:['../escape']},join(root,'bad')),/Invalid chosen/);
+  assert.throws(()=>exportChosenArtifact(result.id,{...result.chosen,files:['../escape']},join(root,'bad')),/Invalid chosen/);
 });
 
 test('an interrupted stage is redone, and completed stages and persona turns stay completed', async t => {
@@ -262,4 +262,39 @@ test('equal judge verdicts choose no artifact',async t=>{
   provider(t,{call({round}){if(round==='judge')return 'VERDICT A: APPROVE — clear\nVERDICT B: APPROVE — clear';}});
   const result=await runDuel(opts,{onEvent(){}},signal(),dependencies(createDuelControls()));
   assert.equal(result.winner,'tie');assert.equal(result.chosen,undefined);assert.equal(result.decidedBy,'judges');
+});
+
+test('replay export uses stored prototype contents and leaves absent contents unexported', async t => {
+  const { runTableCli } = await import('../../dist/cli-table.js');
+  const { rm } = await import('node:fs/promises');
+  const root = await mkdtemp(join(tmpdir(), 'replay-out-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sentinel = join(ROUNDTABLE_HOME, 'serve', 'serve.json');
+  await mkdir(join(ROUNDTABLE_HOME, 'serve'), { recursive: true });
+  await writeFile(sentinel, 'local state');
+  const run = async (archive, out) => {
+    let stderr = '';
+    const code = await runTableCli('duel', ['--replay', archive, '--out', out, '--no-room', '--speed', '1000000'], {
+      output: { write() {} }, error: { write(s) { stderr += s; } },
+      modules: { replay: async () => ({ replayDuel: (options, obs, signal) => replayDuel(options.archivePath, obs, { speed: options.speed, signal }) }) },
+    });
+    assert.equal(code, 0);
+    return stderr;
+  };
+  const out = join(root, 'missing');
+  assert.match(await run('test/fixtures/replay-chosen-without-prototype.json', out), /Replay archive has no stored files for the chosen artifact; nothing exported\./);
+  await assert.rejects(stat(out), { code: 'ENOENT' });
+  assert.equal(await readFile(sentinel, 'utf8'), 'local state');
+  provider(t);
+  const result = await runDuel(opts, { onEvent() {} }, signal(), dependencies(createDuelControls()));
+  const archive = JSON.parse(await readFile(result.archivePath, 'utf8'));
+  const submission = archive.prototypes.find(p => p.team === result.chosen.team && archive.events[p.eventIndex].version === result.chosen.version);
+  // Local contents may change after the archive is written.
+  await writeFile(join(ROUNDTABLE_HOME, result.chosen.dir, 'document.md'), 'changed local state');
+  const stored = join(root, 'stored');
+  await run(result.archivePath, stored);
+  assert.deepEqual(await readdir(stored), submission.files.map(f => f.path));
+  for (const file of submission.files) assert.equal(await readFile(join(stored, file.path), 'utf8'), file.content);
+  assert.throws(() => exportChosenArtifact(result.id, { ...result.chosen, dir: 'serve', files: ['serve.json'] }, join(root, 'wrong')), /Invalid chosen artifact directory/);
+  assert.throws(() => exportChosenArtifact('../other', result.chosen, join(root, 'invalid')), /Invalid chosen artifact directory/);
 });

@@ -818,3 +818,9 @@ test("opaque configured secrets are scrubbed from public replies, titles and met
   assert.ok(!saved.includes(secret));
   assert.match(saved, /redacted:env:OPENAI_COMPATIBLE_API_KEY/);
 });
+
+test("publicLabel bounds whitespace processing", () => {
+  const input = " ".repeat(64 * 1024), start = performance.now();
+  assert.equal(publicLabel(input), "unknown");
+  assert.ok(performance.now() - start < 50);
+});

@@ -11,7 +11,7 @@ import { trustConnector } from "./connectors/pin.js";
 import { assertSeatConnectors, parseSeatConnectorsFlag, type SeatConnectorMap } from "./table/seat-connectors.js";
 import { createDuelControls } from "./table/controls.js";
 import { readCheckpoint } from "./table/checkpoint.js";
-import { exportChosenArtifact, validateDuelOutputDir } from "./table/artifacts.js";
+import { exportArtifactFiles, exportChosenArtifact, validateDuelOutputDir } from "./table/artifacts.js";
 import type { DuelInput, DuelDependencies } from "./table/duel.js";
 import { createInterface, type Interface } from "node:readline";
 import type { Readable } from "node:stream";
@@ -356,7 +356,12 @@ async function runTable(command: string, parsed: ParsedTableArgs, terminal: Tabl
       ? await runner.replayDuel({ archivePath: parsed.flags.replay as string | undefined, dryRun: !!parsed.flags["dry-run"], speed: positive(parsed.flags, "speed", 1) }, observer, controller.signal)
       : await runner.runDuel(parsed.options, observer, controller.signal, seats.size ? seats : undefined, { controls });
     activeId = current.id;
-    if (current.chosen && typeof parsed.flags.out === "string") exportChosenArtifact(current.chosen, parsed.flags.out);
+    if (typeof parsed.flags.out === "string") {
+      if ("replayDuel" in runner) {
+        if (current.chosenFiles?.length) exportArtifactFiles(current.chosenFiles, parsed.flags.out);
+        else error.write("Replay archive has no stored files for the chosen artifact; nothing exported.\n");
+      } else if (current.chosen) exportChosenArtifact(current.id, current.chosen, parsed.flags.out);
+    }
     while (room && !spendCapStopped && !parsed.flags["no-hold"] && !lifetime.signal.aborted) {
       holding = true;
       const keeper = setInterval(() => {}, 60_000);
@@ -369,7 +374,7 @@ async function runTable(command: string, parsed: ParsedTableArgs, terminal: Tabl
           holding = false; interrupts = 0; resumeHintShown = false;
           controller = new AbortController();
           current = await runner.runDuel({ resume: current.id }, observer, controller.signal, undefined, { controls, replayHistory: false, resumeBy: message.by });
-          if (current.chosen && typeof parsed.flags.out === "string") exportChosenArtifact(current.chosen, parsed.flags.out);
+          if (current.chosen && typeof parsed.flags.out === "string") exportChosenArtifact(current.id, current.chosen, parsed.flags.out);
           continue;
         }
         error.write("Room stays open; press Ctrl-C to exit.\n");

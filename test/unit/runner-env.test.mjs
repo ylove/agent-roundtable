@@ -191,3 +191,16 @@ test("a runner process and its output relay redact host literals without package
     assert.match(result[name], /\[redacted:/);
   }
 });
+
+test("runner and serve retain the Ollama discovery opt-out", async () => {
+  const { ollamaDiscoveryEnabled } = await import("../../dist/config.js");
+  for (const profile of ["runner", "serve"]) {
+    const env = childEnv(profile, {}, { PATH: "/usr/bin", ROUNDTABLE_OLLAMA_DISCOVERY: "off" });
+    assert.equal(env.ROUNDTABLE_OLLAMA_DISCOVERY, "off");
+    assert.equal(ollamaDiscoveryEnabled(env), false);
+  }
+});
+
+test("runner and serve retain the price-fetch disable switch", () => {
+  for (const profile of ["runner", "serve"]) assert.equal(childEnv(profile, {}, { ROUNDTABLE_PRICE_FETCH: "0" }).ROUNDTABLE_PRICE_FETCH, "0");
+});

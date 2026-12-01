@@ -1,0 +1,1174 @@
+{
+  "v": 1,
+  "rev": "sample0000000001",
+  "at": "2026-12-01T18:30:00.000Z",
+  "scope": "machine",
+  "self": {
+    "server": "srv-sample"
+  },
+  "live": 2,
+  "sessions": [
+    {
+      "id": "duel-pocket",
+      "kind": "duel",
+      "title": "A coin game against a pocket planner",
+      "origin": "self",
+      "server": "srv-sample",
+      "phase": "running",
+      "startedAt": "2026-12-01T18:27:46.000Z",
+      "step": "R1b stage 2/4",
+      "cap": {
+        "maxUsd": 2,
+        "spentUsd": 0.4202,
+        "reached": false
+      },
+      "rows": [
+        {
+          "key": "A:designer",
+          "label": "designer",
+          "role": "seat",
+          "provider": "anthropic",
+          "model": "claude-opus-5-5",
+          "state": "working",
+          "current": "R1b stage 2/4 Screens",
+          "currentSince": "2026-12-01T18:29:42.000Z",
+          "tokens": {
+            "input": 42100,
+            "cacheRead": 168400,
+            "cacheWrite": 9800,
+            "output": 21000,
+            "prov": {
+              "measured": 241300
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "USD": {
+                "amount": 0.231,
+                "prov": {
+                  "measured": 0.231
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "cacheSavings": {
+              "USD": 0.7578
+            },
+            "text": "$0.231"
+          },
+          "calls": 6,
+          "modelMs": 61000,
+          "context": {
+            "used": 220300,
+            "window": 1000000,
+            "pct": 22
+          },
+          "lastAt": "2026-12-01T18:29:42.000Z"
+        },
+        {
+          "key": "B:skeptic",
+          "label": "skeptic",
+          "role": "seat",
+          "provider": "openai_compatible",
+          "model": "deepseek-v4",
+          "state": "idle",
+          "current": "R1b stage 2/4 Screens",
+          "tokens": {
+            "input": 61000,
+            "cacheRead": 22000,
+            "cacheWrite": 0,
+            "output": 21200,
+            "reasoning": 12100,
+            "prov": {
+              "measured": 104200
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "USD": {
+                "amount": 0.1162,
+                "prov": {
+                  "measured": 0.1162
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "text": "$0.1162"
+          },
+          "calls": 5,
+          "modelMs": 48200,
+          "context": {
+            "used": 83000,
+            "window": 128000,
+            "pct": 64.8
+          },
+          "lastAt": "2026-12-01T18:29:20.000Z"
+        },
+        {
+          "key": "B:builder",
+          "label": "builder",
+          "role": "seat",
+          "provider": "openai_compatible",
+          "model": "mistral-large-eu",
+          "state": "idle",
+          "tokens": {
+            "input": 18400,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 9100,
+            "prov": {
+              "measured": 27500
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "EUR": {
+                "amount": 0.0451,
+                "prov": {
+                  "measured": 0.0451
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "text": "€0.0451"
+          },
+          "calls": 3,
+          "modelMs": 21000,
+          "lastAt": "2026-12-01T18:29:05.000Z"
+        },
+        {
+          "key": "judge:cfo",
+          "label": "cfo",
+          "role": "seat",
+          "provider": "together",
+          "model": "Qwen/Qwen3-235B",
+          "state": "idle",
+          "tokens": {
+            "input": 12000,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 3100,
+            "reasoning": 1900,
+            "prov": {
+              "estimated": 15100
+            }
+          },
+          "cost": {
+            "byCurrency": {},
+            "unpricedTokens": 15100,
+            "text": "$ -- (15.1k tok)"
+          },
+          "calls": 1,
+          "modelMs": 9400,
+          "lastAt": "2026-12-01T18:25:00.000Z"
+        },
+        {
+          "key": "A:local",
+          "label": "planner",
+          "role": "seat",
+          "provider": "ollama",
+          "model": "qwen3:14b",
+          "local": true,
+          "state": "idle",
+          "tokens": {
+            "input": 5200,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 900,
+            "prov": {
+              "measured": 6100
+            }
+          },
+          "cost": {
+            "byCurrency": {},
+            "unpricedTokens": 0,
+            "free": true,
+            "text": "free"
+          },
+          "calls": 2,
+          "modelMs": 30000,
+          "lastAt": "2026-12-01T18:28:00.000Z"
+        }
+      ],
+      "totals": {
+        "tokens": {
+          "input": 138700,
+          "cacheRead": 190400,
+          "cacheWrite": 9800,
+          "output": 55300,
+          "reasoning": 14000,
+          "prov": {
+            "measured": 379100,
+            "estimated": 15100
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.3472,
+              "prov": {
+                "measured": 0.3472
+              }
+            },
+            "EUR": {
+              "amount": 0.0451,
+              "prov": {
+                "measured": 0.0451
+              }
+            }
+          },
+          "unpricedTokens": 15100,
+          "text": "US$0.3472 + €0.0451 + $ -- (15.1k tok)"
+        }
+      }
+    },
+    {
+      "id": "exe-0000000000000001",
+      "kind": "heads-down",
+      "origin": "other",
+      "phase": "running",
+      "startedAt": "2026-12-01T18:00:00.000Z",
+      "budget": {
+        "usd": 20,
+        "spentUsd": 0.8705
+      },
+      "rows": [
+        {
+          "key": "runner",
+          "label": "runner",
+          "role": "runner",
+          "state": "working",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "prov": {
+              "measured": 0
+            }
+          },
+          "cost": {
+            "byCurrency": {},
+            "unpricedTokens": 0,
+            "text": "$ --"
+          },
+          "calls": 0,
+          "lastAt": "2026-12-01T18:29:58.000Z"
+        },
+        {
+          "key": "[lead]",
+          "label": "orchestrator",
+          "role": "orchestrator",
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "state": "idle",
+          "tokens": {
+            "input": 9000,
+            "cacheRead": 40000,
+            "cacheWrite": 2000,
+            "output": 3000,
+            "prov": {
+              "measured": 54000
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "USD": {
+                "amount": 0.0571,
+                "prov": {
+                  "measured": 0.0571
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "text": "$0.0571"
+          },
+          "calls": 4,
+          "lastAt": "2026-12-01T18:20:00.000Z"
+        },
+        {
+          "key": "w-api",
+          "label": "worker api",
+          "role": "worker",
+          "provider": "claude-code",
+          "model": "claude-sonnet-5-5",
+          "subscription": true,
+          "state": "working",
+          "current": "task api",
+          "currentSince": "2026-12-01T18:23:00.000Z",
+          "tokens": {
+            "input": 31000,
+            "cacheRead": 410000,
+            "cacheWrite": 22000,
+            "output": 18400,
+            "prov": {
+              "measured": 481400
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "USD": {
+                "amount": 0.6123,
+                "prov": {
+                  "measured": 0.6123
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "text": "$0.6123"
+          },
+          "calls": 1,
+          "lastAt": "2026-12-01T18:29:55.000Z"
+        },
+        {
+          "key": "w-nav",
+          "label": "worker nav",
+          "role": "worker",
+          "provider": "codex",
+          "model": "gpt-5.6-codex",
+          "subscription": true,
+          "state": "done",
+          "tokens": {
+            "input": 22000,
+            "cacheRead": 180000,
+            "cacheWrite": 0,
+            "output": 14000,
+            "reasoning": 6200,
+            "prov": {
+              "reported": 216000
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "USD": {
+                "amount": 0.2011,
+                "prov": {
+                  "measured": 0.2011
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "text": "$0.2011"
+          },
+          "calls": 1,
+          "lastAt": "2026-12-01T18:15:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "api",
+          "title": "Add the pocket planner API",
+          "state": "running",
+          "agent": "w-api",
+          "startedAt": "2026-12-01T18:23:00.000Z",
+          "tokens": {
+            "input": 31000,
+            "cacheRead": 410000,
+            "cacheWrite": 22000,
+            "output": 18400,
+            "prov": {
+              "measured": 481400
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "USD": {
+                "amount": 0.6123,
+                "prov": {
+                  "measured": 0.6123
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "text": "$0.6123"
+          },
+          "commands": {
+            "count": 7,
+            "failed": 1,
+            "ms": 41000,
+            "running": 1
+          }
+        },
+        {
+          "id": "nav",
+          "title": "Build the weekly nav bar",
+          "state": "merged",
+          "agent": "w-nav",
+          "startedAt": "2026-12-01T18:05:00.000Z",
+          "finishedAt": "2026-12-01T18:15:00.000Z",
+          "tokens": {
+            "input": 22000,
+            "cacheRead": 180000,
+            "cacheWrite": 0,
+            "output": 14000,
+            "reasoning": 6200,
+            "prov": {
+              "reported": 216000
+            }
+          },
+          "cost": {
+            "byCurrency": {
+              "USD": {
+                "amount": 0.2011,
+                "prov": {
+                  "measured": 0.2011
+                }
+              }
+            },
+            "unpricedTokens": 0,
+            "text": "$0.2011"
+          },
+          "commands": {
+            "count": 4,
+            "failed": 0,
+            "ms": 12000,
+            "running": 0
+          }
+        }
+      ],
+      "totals": {
+        "tokens": {
+          "input": 62000,
+          "cacheRead": 630000,
+          "cacheWrite": 24000,
+          "output": 35400,
+          "reasoning": 6200,
+          "prov": {
+            "measured": 535400,
+            "reported": 216000
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.8705,
+              "prov": {
+                "measured": 0.8705
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.8705"
+        }
+      }
+    }
+  ],
+  "rollups": {
+    "byAgent": [
+      {
+        "key": "A:designer",
+        "label": "designer",
+        "tokens": {
+          "input": 42100,
+          "cacheRead": 168400,
+          "cacheWrite": 9800,
+          "output": 21000,
+          "reasoning": 0,
+          "prov": {
+            "measured": 241300
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.231,
+              "prov": {
+                "measured": 0.231
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.231"
+        },
+        "calls": 6
+      },
+      {
+        "key": "B:skeptic",
+        "label": "skeptic",
+        "tokens": {
+          "input": 61000,
+          "cacheRead": 22000,
+          "cacheWrite": 0,
+          "output": 21200,
+          "reasoning": 12100,
+          "prov": {
+            "measured": 104200
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.1162,
+              "prov": {
+                "measured": 0.1162
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.1162"
+        },
+        "calls": 5
+      },
+      {
+        "key": "B:builder",
+        "label": "builder",
+        "tokens": {
+          "input": 18400,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 9100,
+          "reasoning": 0,
+          "prov": {
+            "measured": 27500
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "EUR": {
+              "amount": 0.0451,
+              "prov": {
+                "measured": 0.0451
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "€0.0451"
+        },
+        "calls": 3
+      },
+      {
+        "key": "judge:cfo",
+        "label": "cfo",
+        "tokens": {
+          "input": 12000,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 3100,
+          "reasoning": 1900,
+          "prov": {
+            "estimated": 15100
+          }
+        },
+        "cost": {
+          "byCurrency": {},
+          "unpricedTokens": 15100,
+          "text": "$ -- (15.1k tok)"
+        },
+        "calls": 1
+      },
+      {
+        "key": "A:local",
+        "label": "planner",
+        "tokens": {
+          "input": 5200,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 900,
+          "reasoning": 0,
+          "prov": {
+            "measured": 6100
+          }
+        },
+        "cost": {
+          "byCurrency": {},
+          "unpricedTokens": 0,
+          "text": "$ --"
+        },
+        "calls": 2
+      },
+      {
+        "key": "[lead]",
+        "label": "orchestrator",
+        "tokens": {
+          "input": 9000,
+          "cacheRead": 40000,
+          "cacheWrite": 2000,
+          "output": 3000,
+          "reasoning": 0,
+          "prov": {
+            "measured": 54000
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.0571,
+              "prov": {
+                "measured": 0.0571
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.0571"
+        },
+        "calls": 4
+      },
+      {
+        "key": "w-api",
+        "label": "worker api",
+        "tokens": {
+          "input": 31000,
+          "cacheRead": 410000,
+          "cacheWrite": 22000,
+          "output": 18400,
+          "reasoning": 0,
+          "prov": {
+            "measured": 481400
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.6123,
+              "prov": {
+                "measured": 0.6123
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.6123"
+        },
+        "calls": 1
+      },
+      {
+        "key": "w-nav",
+        "label": "worker nav",
+        "tokens": {
+          "input": 22000,
+          "cacheRead": 180000,
+          "cacheWrite": 0,
+          "output": 14000,
+          "reasoning": 6200,
+          "prov": {
+            "reported": 216000
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.2011,
+              "prov": {
+                "measured": 0.2011
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.2011"
+        },
+        "calls": 1
+      }
+    ],
+    "byTask": [
+      {
+        "key": "api",
+        "label": "Add the pocket planner API",
+        "tokens": {
+          "input": 31000,
+          "cacheRead": 410000,
+          "cacheWrite": 22000,
+          "output": 18400,
+          "prov": {
+            "measured": 481400
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.6123,
+              "prov": {
+                "measured": 0.6123
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.6123"
+        },
+        "calls": 1
+      },
+      {
+        "key": "nav",
+        "label": "Build the weekly nav bar",
+        "tokens": {
+          "input": 22000,
+          "cacheRead": 180000,
+          "cacheWrite": 0,
+          "output": 14000,
+          "reasoning": 6200,
+          "prov": {
+            "reported": 216000
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.2011,
+              "prov": {
+                "measured": 0.2011
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.2011"
+        },
+        "calls": 1
+      },
+      {
+        "key": "R1b",
+        "label": "duel R1b stage 2/4",
+        "tokens": {
+          "input": 121500,
+          "cacheRead": 190400,
+          "cacheWrite": 9800,
+          "output": 51300,
+          "reasoning": 12100,
+          "prov": {
+            "measured": 373000
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.3472,
+              "prov": {
+                "measured": 0.3472
+              }
+            },
+            "EUR": {
+              "amount": 0.0451,
+              "prov": {
+                "measured": 0.0451
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "US$0.3472 + €0.0451"
+        },
+        "calls": 14
+      }
+    ],
+    "byModel": [
+      {
+        "key": "claude-opus-5-5",
+        "label": "claude-opus-5-5",
+        "tokens": {
+          "input": 42100,
+          "cacheRead": 168400,
+          "cacheWrite": 9800,
+          "output": 21000,
+          "reasoning": 0,
+          "prov": {
+            "measured": 241300
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.231,
+              "prov": {
+                "measured": 0.231
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.231"
+        },
+        "calls": 6
+      },
+      {
+        "key": "deepseek-v4",
+        "label": "deepseek-v4",
+        "tokens": {
+          "input": 61000,
+          "cacheRead": 22000,
+          "cacheWrite": 0,
+          "output": 21200,
+          "reasoning": 12100,
+          "prov": {
+            "measured": 104200
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.1162,
+              "prov": {
+                "measured": 0.1162
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.1162"
+        },
+        "calls": 5
+      },
+      {
+        "key": "mistral-large-eu",
+        "label": "mistral-large-eu",
+        "tokens": {
+          "input": 18400,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 9100,
+          "reasoning": 0,
+          "prov": {
+            "measured": 27500
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "EUR": {
+              "amount": 0.0451,
+              "prov": {
+                "measured": 0.0451
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "€0.0451"
+        },
+        "calls": 3
+      },
+      {
+        "key": "Qwen/Qwen3-235B",
+        "label": "Qwen/Qwen3-235B",
+        "tokens": {
+          "input": 12000,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 3100,
+          "reasoning": 1900,
+          "prov": {
+            "estimated": 15100
+          }
+        },
+        "cost": {
+          "byCurrency": {},
+          "unpricedTokens": 15100,
+          "text": "$ -- (15.1k tok)"
+        },
+        "calls": 1
+      },
+      {
+        "key": "qwen3:14b",
+        "label": "qwen3:14b",
+        "tokens": {
+          "input": 5200,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 900,
+          "reasoning": 0,
+          "prov": {
+            "measured": 6100
+          }
+        },
+        "cost": {
+          "byCurrency": {},
+          "unpricedTokens": 0,
+          "text": "$ --"
+        },
+        "calls": 2
+      },
+      {
+        "key": "claude-sonnet-5-5",
+        "label": "claude-sonnet-5-5",
+        "tokens": {
+          "input": 40000,
+          "cacheRead": 450000,
+          "cacheWrite": 24000,
+          "output": 21400,
+          "reasoning": 0,
+          "prov": {
+            "measured": 535400
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.6694,
+              "prov": {
+                "measured": 0.6694
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.6694"
+        },
+        "calls": 5
+      },
+      {
+        "key": "gpt-5.6-codex",
+        "label": "gpt-5.6-codex",
+        "tokens": {
+          "input": 22000,
+          "cacheRead": 180000,
+          "cacheWrite": 0,
+          "output": 14000,
+          "reasoning": 6200,
+          "prov": {
+            "reported": 216000
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.2011,
+              "prov": {
+                "measured": 0.2011
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.2011"
+        },
+        "calls": 1
+      }
+    ],
+    "byProvider": [
+      {
+        "key": "anthropic",
+        "label": "anthropic",
+        "tokens": {
+          "input": 51100,
+          "cacheRead": 208400,
+          "cacheWrite": 11800,
+          "output": 24000,
+          "reasoning": 0,
+          "prov": {
+            "measured": 295300
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.2881,
+              "prov": {
+                "measured": 0.2881
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.2881"
+        },
+        "calls": 10
+      },
+      {
+        "key": "openai_compatible",
+        "label": "openai_compatible",
+        "tokens": {
+          "input": 79400,
+          "cacheRead": 22000,
+          "cacheWrite": 0,
+          "output": 30300,
+          "reasoning": 12100,
+          "prov": {
+            "measured": 131700
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.1162,
+              "prov": {
+                "measured": 0.1162
+              }
+            },
+            "EUR": {
+              "amount": 0.0451,
+              "prov": {
+                "measured": 0.0451
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "US$0.1162 + €0.0451"
+        },
+        "calls": 8
+      },
+      {
+        "key": "together",
+        "label": "together",
+        "tokens": {
+          "input": 12000,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 3100,
+          "reasoning": 1900,
+          "prov": {
+            "estimated": 15100
+          }
+        },
+        "cost": {
+          "byCurrency": {},
+          "unpricedTokens": 15100,
+          "text": "$ -- (15.1k tok)"
+        },
+        "calls": 1
+      },
+      {
+        "key": "ollama",
+        "label": "ollama",
+        "tokens": {
+          "input": 5200,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 900,
+          "reasoning": 0,
+          "prov": {
+            "measured": 6100
+          }
+        },
+        "cost": {
+          "byCurrency": {},
+          "unpricedTokens": 0,
+          "text": "$ --"
+        },
+        "calls": 2
+      },
+      {
+        "key": "claude-code",
+        "label": "claude-code",
+        "tokens": {
+          "input": 31000,
+          "cacheRead": 410000,
+          "cacheWrite": 22000,
+          "output": 18400,
+          "reasoning": 0,
+          "prov": {
+            "measured": 481400
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.6123,
+              "prov": {
+                "measured": 0.6123
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.6123"
+        },
+        "calls": 1
+      },
+      {
+        "key": "codex",
+        "label": "codex",
+        "tokens": {
+          "input": 22000,
+          "cacheRead": 180000,
+          "cacheWrite": 0,
+          "output": 14000,
+          "reasoning": 6200,
+          "prov": {
+            "reported": 216000
+          }
+        },
+        "cost": {
+          "byCurrency": {
+            "USD": {
+              "amount": 0.2011,
+              "prov": {
+                "measured": 0.2011
+              }
+            }
+          },
+          "unpricedTokens": 0,
+          "text": "$0.2011"
+        },
+        "calls": 1
+      }
+    ],
+    "local": {
+      "key": "local",
+      "label": "local models",
+      "tokens": {
+        "input": 5200,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 900,
+        "reasoning": 0,
+        "prov": {
+          "measured": 6100
+        }
+      },
+      "cost": {
+        "byCurrency": {},
+        "unpricedTokens": 0,
+        "text": "$ --"
+      },
+      "calls": 2
+    }
+  },
+  "totals": {
+    "tokens": {
+      "input": 200700,
+      "cacheRead": 820400,
+      "cacheWrite": 33800,
+      "output": 90700,
+      "reasoning": 20200,
+      "prov": {
+        "measured": 914500,
+        "estimated": 15100,
+        "reported": 216000
+      }
+    },
+    "cost": {
+      "byCurrency": {
+        "USD": {
+          "amount": 1.2177,
+          "prov": {
+            "measured": 1.2177
+          }
+        },
+        "EUR": {
+          "amount": 0.0451,
+          "prov": {
+            "measured": 0.0451
+          }
+        }
+      },
+      "unpricedTokens": 15100,
+      "text": "US$1.2177 + €0.0451 + $ -- (15.1k tok)"
+    }
+  },
+  "host": {
+    "model": "Opus 5.5",
+    "costUsd": 3.81,
+    "context": {
+      "pct": 41,
+      "window": 1000000
+    },
+    "at": "2026-12-01T18:29:56.000Z",
+    "stale": false
+  },
+  "quotas": [
+    {
+      "source": "claude-code",
+      "window": "five_hour",
+      "pct": 23.5,
+      "resetsAt": "2026-12-01T20:36:00.000Z",
+      "at": "2026-12-01T18:29:56.000Z",
+      "stale": false,
+      "sinceStart": 6.5
+    },
+    {
+      "source": "claude-code",
+      "window": "seven_day",
+      "pct": 61,
+      "resetsAt": "2026-12-04T23:18:00.000Z",
+      "at": "2026-12-01T18:29:56.000Z",
+      "stale": false,
+      "sinceStart": 1
+    }
+  ],
+  "pricing": {
+    "missing": [
+      {
+        "provider": "together",
+        "model": "Qwen/Qwen3-235B"
+      }
+    ],
+    "hint": "roundtable pricing set Qwen/Qwen3-235B --provider together --input <per-1M> --output <per-1M>"
+  }
+}

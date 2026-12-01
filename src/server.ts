@@ -64,6 +64,7 @@ export async function startStdio(mode: ToolMode = "orchestrator", worker?: Worke
     process.umask(0o077);
     return startWorker(worker);
   }
+  void import("./execution/pricing-fetch.js").then(({ startPriceRefresh }) => startPriceRefresh());
   return startOrchestrator();
 }
 

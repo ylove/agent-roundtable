@@ -129,7 +129,7 @@ function agentCallOptions(collaboration: Collaboration, agent: CollaborationAgen
 export const MAX_COLLABORATION_ROUNDS = 20;
 
 function callAgent(collaboration: Collaboration, agent: CollaborationAgent, messages: Parameters<typeof callSeat>[1]): Promise<string> {
-  return metered({ session: collaboration.id, kind: "collaboration", agent: agent.name }, () => {
+  return metered({ session: collaboration.id, kind: "collaboration", step: `round ${collaboration.currentRound + 1}`, agent: agent.name }, () => {
     const call = () => withSeatConnectors(collaboration.connectors, () => callSeat(agent.systemPrompt, messages, agentCallOptions(collaboration, agent), {
       agent: agent.name, onModelFallback: model => { agent.model = model; },
     }));

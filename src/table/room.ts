@@ -1,3 +1,5 @@
+import { collectObservability } from "../observe/collect.js";
+import { OBSERVE_CSS, OBSERVE_JS } from "../observe/web-assets.js";
 import { newCapabilityToken, sameOriginProblem, tokenMatches, SecureServer, type Route } from "../http/secure-server.js";
 import { sanitizeSessionId } from "../prototypes/sandbox.js";
 import { livePreviews, previewOrigins, previewScreenshotRoute, previewView, withFrameSrc } from "../previews/embed.js";
@@ -84,6 +86,10 @@ export async function startRoom({ state = createRoomState(), open = false, hold 
   };
   const duelPreviews = () => duelPreviewsOf(state.id, livePreviews());
   const routes: Route[] = [
+    // The room shows its own duel only: before the duel has an id the snapshot is empty, never the machine's.
+    { path: "/observe.json", handler: async ctx => ctx.json(200, scrubDeep(await collectObservability({ scope: "session", sessionId: state.id || "none" }))) },
+    { path: "/observe.js", handler: ctx => ctx.send(200, OBSERVE_JS, "text/javascript; charset=utf-8") },
+    { path: "/observe.css", handler: ctx => ctx.send(200, OBSERVE_CSS, "text/css; charset=utf-8") },
     { path: "/", handler: ctx => {
       const origins = previewOrigins(duelPreviews());
       ctx.html(200, ROOM_HTML.replace("<!-- action nonce -->", `<meta name="roundtable-action" content="${nonce}"><meta name="roundtable-preview-origins" content="${origins.join(" ")}">`), withFrameSrc(ROOM_CSP, origins));

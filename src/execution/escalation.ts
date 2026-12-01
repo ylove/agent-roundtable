@@ -300,6 +300,8 @@ export class UsageMeter {
     const tokens: TokenUsage = { inputTokens: r.usage?.inputTokens ?? 0, outputTokens: r.usage?.outputTokens ?? 0 };
     if (r.usage?.cacheReadTokens !== undefined) tokens.cacheReadTokens = r.usage.cacheReadTokens;
     if (r.usage?.cacheWriteTokens !== undefined) tokens.cacheWriteTokens = r.usage.cacheWriteTokens;
+    // Part of outputTokens, kept for display.
+    if (r.usage?.reasoningTokens !== undefined) tokens.reasoningTokens = r.usage.reasoningTokens;
     const model = r.model || "unknown";
     const estimate = estimateUsd(model, tokens, { provider: r.provider, baseUrl: r.baseUrl });
     const rates = this.bounded && estimate.estimated ? microRates(model, r.provider, r.baseUrl) : undefined;

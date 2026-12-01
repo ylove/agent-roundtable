@@ -196,3 +196,21 @@ test('a package .env tracked by git applies nothing and warns once without a pat
   assert.equal(warnings.length, 1);
   assert.ok(!warnings[0].includes(repo));
 });
+
+test('private env files may supply the Ollama discovery setting', t => {
+  const { home, file } = fixture(t);
+  writeFileSync(file, 'ROUNDTABLE_OLLAMA_DISCOVERY=off\n');
+  const env = { ROUNDTABLE_ENV_FILE: file };
+  loadUserEnvironment({ home, env, packageEnvFile: join(home, 'absent'), warn() {} });
+  assert.equal(allowedEnvKey('ROUNDTABLE_OLLAMA_DISCOVERY'), true);
+  assert.equal(env.ROUNDTABLE_OLLAMA_DISCOVERY, 'off');
+});
+
+test('price-fetch control is allowed in pointed env files', t => {
+  const { home, file } = fixture(t);
+  writeFileSync(file, 'ROUNDTABLE_PRICE_FETCH=off\n');
+  const env = { ROUNDTABLE_ENV_FILE: file };
+  loadUserEnvironment({ home, env, packageEnvFile: join(home, 'missing') });
+  assert.equal(allowedEnvKey('ROUNDTABLE_PRICE_FETCH'), true);
+  assert.equal(env.ROUNDTABLE_PRICE_FETCH, 'off');
+});

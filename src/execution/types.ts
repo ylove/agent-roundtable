@@ -45,6 +45,8 @@ export interface TokenUsage {
   outputTokens: number;
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
+  /** part of outputTokens; display only */
+  reasoningTokens?: number;
 }
 
 export type BudgetSource = "worker" | "huddle" | "postmortem" | "dissent micro-huddle" | "consent" | "lead" | "structuring";
@@ -283,6 +285,7 @@ export interface LeaseRequest {
 }
 
 export interface TaskRuntime {
+  commands?: { count: number; failed: number; ms: number; running: number };
   spec: TaskSpec;
   /** Latest swarm batch and the commit brought back into this worktree. */
   subtasks?: string[];
@@ -366,7 +369,8 @@ export interface Escalation {
 export type PostmortemCategory = "prompt_misread" | "project_misread" | "contract_ambiguity" | "implementation" | "test_gap" | "process";
 export type PostmortemFixStatus = "pending" | "fixed" | "abandoned";
 export type PostmortemFormat = "collaborate" | "waffle-house";
-export type PostmortemArtifactKind = "fix" | "rule" | "persona_addendum" | "agent_rule" | "contract_rule" | "memory" | "dissent_score";
+/** `flag` is made by the engine at conclusion for a misread finding; it cannot be proposed. */
+export type PostmortemArtifactKind = "fix" | "rule" | "persona_addendum" | "agent_rule" | "contract_rule" | "memory" | "dissent_score" | "flag";
 
 export interface PostmortemFinding {
   id: string;
@@ -717,6 +721,8 @@ export interface AgentRecord {
 
 /** Tokens by class, as the ledger sums them. */
 export interface TokenTotals {
+  /** Part of output; display only. */
+  reasoning?: number;
   input: number;
   output: number;
   cache_read: number;
@@ -748,6 +754,7 @@ export interface BudgetLedger {
   estimated: boolean;
   by_agent: Record<string, number>;
   by_agent_usage: Record<string, AgentUsage>;
+  by_task_usage?: Record<string, AgentUsage>;
   /** Latest ledger entry per bounded call; optional for historical projections. */
   calls?: Record<string, UsageRecord & { at: string }>;
   by_task: Record<string, number>;

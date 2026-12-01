@@ -128,14 +128,37 @@ test("a signed conclusion applies only listed ids and flags use only signed-off 
   const unsigned = await held({ flagged: true });
   const pending = await concludePostmortem({ pm: unsigned.pm, closing: "Review", accept: ["a1", "a6"] });
   assert.equal(pending.flagged[0].clearer, undefined);
-  assert.doesNotMatch(loadLessons(unsigned.project)[0].text, /Review rule|Review fix/);
+  // Without a sign-off the flag waits in the record like any persisted kind, and nothing is written.
+  const flag = loadRecord(unsigned.project, unsigned.pm).proposed.find((a) => a.kind === "flag");
+  assert.ok(flag && pending.pending.includes(flag.id));
+  assert.ok(!pending.not_accepted.includes(flag.id), "a flag is never the orchestrator's to accept");
+  assert.equal(loadLessons(unsigned.project).length, 0);
+  assert.ok(pendingPostmortems(unsigned.project).some((p) => p.id === flag.id && p.kind === "flag" && p.hash === flag.hash));
+  await signOffPostmortem({ pm: unsigned.pm, orchestrator: "Reviewer", accept: [flag.id] });
+  const [lesson] = loadLessons(unsigned.project);
+  assert.equal(lesson.kind, "flag");
+  assert.equal(lesson.signoff.by, "Reviewer");
+  assert.doesNotMatch(lesson.text, /Review rule|Review fix/);
   const signed = await held({ flagged: true });
   const result = await concludePostmortem({ pm: signed.pm, closing: "Approved", orchestrator: "Reviewer", accept: ["a1"] });
   assert.deepEqual(result.pending, []);
-  assert.equal(result.applied.length, 1);
-  assert.equal(result.applied[0].signoff.by, "Reviewer");
+  assert.deepEqual(result.applied.map((a) => [a.kind, a.signoff.by]), [["rule", "Reviewer"], ["flag", "Reviewer"]]);
   assert.equal(result.flagged[0].clearer, "Review rule text");
   assert.deepEqual(loadLessons(signed.project).map((l) => l.kind).sort(), ["flag", "rule"]);
+});
+
+test("in human mode a flag stays out of contracts and plans until a person signs it off", async () => {
+  process.env.ROUNDTABLE_LESSON_SIGNOFF = "human";
+  const { repo, project, pm } = await held({ flagged: true });
+  const result = await concludePostmortem({ pm, closing: "Review", orchestrator: "Reviewer", accept: [] });
+  const flag = loadRecord(project, pm).proposed.find((a) => a.kind === "flag");
+  assert.deepEqual(result.pending, [flag.id]);
+  assert.equal(loadLessons(project).length, 0);
+  assert.equal(contractLessons(repo.root), undefined);
+  assert.equal(ultraplanSection(repo.root), "");
+  await signOffPostmortem({ pm, orchestrator: "Reviewer", accept: [flag.id] });
+  assert.match(contractLessons(repo.root).warnings[0], /The checks need clearer criteria/);
+  assert.match(ultraplanSection(repo.root), /Earlier work misread these[\s\S]*The checks need clearer criteria/);
 });
 
 test("identity is bounded and execution sign-off must match the frozen contract before any effects", async () => {

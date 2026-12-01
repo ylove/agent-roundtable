@@ -24,7 +24,7 @@ const money = (value: unknown) => num(value) === undefined ? "unpriced" : `$${co
 const n = (value: unknown) => e(count(value).toLocaleString("en-US"));
 const quantity = (value: number, word: string) => `${value} ${word}${value === 1 ? "" : "s"}`;
 /** Markdown markers removed, for a one-paragraph preview of a turn that is rendered as markdown when expanded. */
-const plainText = (md: string) => md.replace(/!?\[([^\[\]]+)\]\([^)\s]+\)/g, "$1").replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "")
+const plainText = (md: string) => md.replace(/!?\[([^\[\]]+)\]\([^()\s\[\]]+\)/g, "$1").replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "")
   .replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=$|[\s).,;:!?])/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/\s+/g, " ").trim();
 const textBlock = (value: string) => `<div class="duel-text">${markdownToHtml(value)}</div>`;
 function duration(d: DuelPageData): string {
@@ -86,7 +86,7 @@ function relations(d: DuelPageData, turn: DuelTurn): string {
   return links.length ? `<p class="turn-response"><span aria-hidden="true">↳</span> Responds to ${links.join(", ")}</p>` : `<p class="turn-response muted">${turn.label === "Concept" ? "Opens the brief for this team." : "No earlier response was recorded."}</p>`;
 }
 function turnCard(d: DuelPageData, turn: DuelTurn): string {
-  const long = turn.text.length > 850, preview = plainText(turn.text).slice(0, 850).replace(/\s+\S*$/, "") + "…";
+  const long = turn.text.length > 850, preview = plainText(turn.text.slice(0, 4000)).slice(0, 850).replace(/\s+\S*$/, "") + "…";
   return `<article id="turn-${turn.index}" class="duel-card turn-card ${teamClass(turn.seat.team)}${turn.label === "Tool interaction" ? " interaction-card" : ""}" data-turn-seat="${e(turn.seat.id)}">` +
     `<div class="turn-top">${agentGlyph(turn.seat.name, turn.seat.role)}<div><h4>${e(turn.seat.name)}</h4><span class="team-label">${e(teamLabel(turn.seat.team))}</span></div><span class="turn-type" title="${e(turn.label === "Critique" ? "Feedback on the team's concept." : turn.label === "Revision" ? "A change following the judges' feedback." : `${turn.label} contribution`)}">${e(turn.label)}</span></div>` +
     `<p class="turn-meta">${e(turn.round)}${turn.stage ? ` · Stage ${n(turn.stage.stage)}: ${e(str(turn.stage.name))}` : ""}${turn.ts ? ` · ${humanTime(turn.ts)}` : ""}</p>` +

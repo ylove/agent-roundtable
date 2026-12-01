@@ -3,3 +3,7 @@ dist/
 .env
 .DS_Store
 coverage/
+# Recordings a test fixture writes when it is run directly
+test/fixtures/github/calls.jsonl
+test/fixtures/github/state.json
+test/fixtures/github/fail.json

@@ -15,6 +15,7 @@ import { setCapStopper, sessionCapView, sweepSessionCaps } from "./session-caps.
 import { activeLiveSessionIds } from "./live-limit.js";
 import { liveDuels } from "../table/live-duels.js";
 import { setTimeout as sleep } from "node:timers/promises";
+import { clean as cleanText } from "../table/text.js";
 import { agentKey } from "../agents.js";
 import { ROUNDTABLE_HOME, sessionRetentionDays } from "../config.js";
 import { appendAudit } from "../security/audit.js";
@@ -27,6 +28,7 @@ import { endUltraplan, ultraplans } from "../sessions/ultraplan.js";
 import {
   abortSession,
   busySessions,
+  inflightCalls,
   currentServerId,
   setServerId,
   stoppedSessions,
@@ -45,13 +47,15 @@ import {
   type StopRequest,
 } from "./table.js";
 
-const clean = (s: string, max: number): string => scrub(s).replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
+const clean = (s: string, max: number): string => cleanText(scrub(s)).replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
 
 interface LiveInfo {
   id: string;
   kind: "meeting" | "local-meeting" | "collaboration" | "ultraplan" | "duel" | "casting";
   agents: string[];
   started: string;
+  /** Its last turn is done (a completed collaboration, a finalized ultraplan) though it stays open until ended. */
+  finished?: boolean;
   mark(stopped: StoppedInfo): void;
   end(): Promise<unknown>;
 }
@@ -66,7 +70,7 @@ function sessions(): LiveInfo[] {
     out.push({ id: m.id, kind: "local-meeting", agents: [agentKey(m.agent)], started: m.startedAt.toISOString(), mark: (s) => void (m.stopped = s), end: () => endLocalMeeting(m.id, false) });
   }
   for (const c of collaborations.values()) {
-    out.push({ id: c.id, kind: "collaboration", agents: c.agents.map((a) => agentKey(a.name)), started: c.startedAt.toISOString(), mark: (s) => void (c.stopped = s), end: () => endCollaboration(c.id, false) });
+    out.push({ id: c.id, kind: "collaboration", agents: c.agents.map((a) => agentKey(a.name)), started: c.startedAt.toISOString(), ...(c.status === "completed" && { finished: true }), mark: (s) => void (c.stopped = s), end: () => endCollaboration(c.id, false) });
   }
   for (const d of liveDuels()) {
     // The duel unwinds itself once its calls are cut, so ending it needs nothing more.
@@ -78,6 +82,7 @@ function sessions(): LiveInfo[] {
       kind: "ultraplan",
       agents: [...new Set([...u.agents.map((a) => agentKey(a.name)), ...(u.planner ? [agentKey(u.planner.name)] : [])])],
       started: u.startedAt.toISOString(),
+      ...(u.status === "finalized" && { finished: true }),
       mark: (s) => void (u.stopped = s),
       end: () => endUltraplan(u.id),
     });
@@ -92,7 +97,8 @@ export function findSession(id: string): LiveInfo | undefined {
 /** The live sessions for usage/live/<server-id>.json. */
 export function liveSessions(): LiveSession[] {
   const busy = busySessions();
-  return sessions().map((s) => ({ id: s.id, kind: s.kind, agents: s.agents.slice(0, 32), started: s.started, ...(sessionCapView(s.id) ?? {}), ...((busy.has(s.id) || isSessionBusy(s.id)) && { busy: true }) }));
+  const calls = inflightCalls();
+  return sessions().map((s) => ({ phase: busy.has(s.id) ? "running" : s.finished ? "finished" : "waiting", working: calls.filter(c => c.session === s.id).slice(0, 16).map(c => ({ agent: clean(c.agent, 64), since: c.since, ...(c.step !== undefined && { step: clean(c.step, 40) }) })), id: s.id, kind: s.kind, agents: s.agents.slice(0, 32), started: s.started, ...(sessionCapView(s.id) ?? {}), ...((busy.has(s.id) || isSessionBusy(s.id)) && { busy: true }) }));
 }
 
 export interface SessionStop {
@@ -179,9 +185,12 @@ export function startTableService(o: TableServiceOptions = {}): TableService {
     try {
       const live = liveSessions();
       writeLiveFile(serverId, { pid: process.pid, started, sessions: live }, home);
-      const active = activeLiveSessionIds();
-      sweepControllers(active);
-      sweepSessionCaps(active);
+      // A session is held while it is listed (meetings, collaborations, ultraplans, duels), counted for
+      // admission (autonomous runs and openings), has a turn in flight or holds its session lock.
+      const keep = new Set([...activeLiveSessionIds(), ...live.map((s) => s.id), ...busySessions()]);
+      const held = (id: string): boolean => keep.has(id) || isSessionBusy(id);
+      sweepControllers(held);
+      sweepSessionCaps(held);
       warned = false;
     } catch (e) {
       if (!warned) console.error(`[Usage] live file not written: ${e instanceof Error ? e.message : String(e)}`);

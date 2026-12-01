@@ -1,6 +1,6 @@
 # MCP tool reference
 
-Generated from the registered definitions in `src/tools/*.ts` after building: **49 orchestrator tools**, of which **8** are also exposed by worker servers. Names, descriptions, argument types, nested fields, required fields and constraints below come from those schemas. Examples use placeholders for ids and complete plan text.
+Generated from the registered definitions in `src/tools/*.ts` after building: **50 orchestrator tools**, of which **8** are also exposed by worker servers. Names, descriptions, argument types, nested fields, required fields and constraints below come from those schemas. Examples use placeholders for ids and complete plan text.
 
 Use these through your MCP client; Claude Code names them `mcp__<server name>__<tool>`, for example `mcp__roundtable__start_meeting`. Omitted optional fields use the behavior described below. A nested field marked required is required only when its enclosing object/item is supplied. Null optional values are treated as absent. New contract, run and worker tools reject unknown arguments.
 
@@ -854,6 +854,26 @@ Takes no arguments. Lists the running previews and counts as use (restarts their
 
 ## Usage
 
+### observe
+
+A live snapshot of Roundtable work for observability panels: sessions at the table and heads-down runs with their agents, tasks or steps, tokens (new input, cache reads and writes, output, reasoning), cost in each price's own currency, context use, caps, budgets and host quota. Counts, money, names and states only. scope machine (default), server (this server's sessions) or session (with session_id). Pass the last rev as since to get {unchanged: true, rev} when nothing changed.
+
+Read-only. The Claude Code pane polls it about once a second; the result is bounded (at most 20 sessions and 128 KiB) and redacted, and holds no message text, prompts or paths. See [observability](observability.md).
+
+| Argument | Type | Required | Meaning and constraints |
+| --- | --- | --- | --- |
+| `scope` | string | no | machine (default), server or session. Values: `machine`, `server`, `session`. |
+| `session_id` | string | no | scope session: the session or execution id. pattern: `^(?:[a-z][a-z0-9-]{1,63}\|exe-[0-9a-hjkmnp-tv-z]{16})$`. |
+| `since` | string | no | The rev of the snapshot already shown. pattern: `^[0-9a-f]{16}$`. |
+
+Example: `observe`
+
+```json
+{
+  "scope": "machine"
+}
+```
+
 ### usage
 
 Who is using what, on which platform, for the heads-down runs and the sessions at the table. action report (default) returns the usage view: totals, platforms (provider and models), and one entry per agent with its tokens and money, where it works (heads-down, at-the-table or the host), its state and whether it can be stopped, plus recent stops. Every figure says whether it is measured (counted by whoever did the work), reported (told to us by an agent or the host) or estimated (worked out by us); a total that mixes them shows the split. Money for a model with no price is absent: you get its tokens instead. Narrow it with execution_id, session_id or agent ("what has cfo cost so far?"). Nothing in it is message text, a prompt, a diff or command output. stop (only when the human asks you to stop an agent): stops agent, a heads-down worker (the runner stops it, keeps its work, and wakes you with two choices) or an at-the-table session (its turn in flight is cut and the session ends; name execution_id or session_id when the agent is in more than one place). A stopped session answers {status: "stopped", …} to its next tool call. handoff: write a handoff document, for a stopped or ended session (session_id: sessions/<id>.handoff.md) or for a heads-down run (execution_id: HANDOFF.md, without pausing it; control_execution(action: "handoff") pauses first).
@@ -912,7 +932,7 @@ Postmortem mode: while testing sends fixers back, you keep a running draft of ev
 | `finding.summary` | string | yes | What went wrong, in at most 600 characters. maxLength: `600`. |
 | `finding.detected_by` | string | yes | The check, test or reviewer that caught it. maxLength: `300`. |
 | `finding.responsible` | array of string | yes | The agents whose work was sent back: persona names, or "orchestrator" for your own part. maxItems: `20`. |
-| `finding.category` | string | yes | prompt_misread, project_misread, contract_ambiguity, implementation, test_gap or process. The first three are flagged and warn future plans. Values: `prompt_misread`, `project_misread`, `contract_ambiguity`, `implementation`, `test_gap`, `process`. |
+| `finding.category` | string | yes | prompt_misread, project_misread, contract_ambiguity, implementation, test_gap or process. The first three are flagged; once a person signs the flag off, it warns future plans. Values: `prompt_misread`, `project_misread`, `contract_ambiguity`, `implementation`, `test_gap`, `process`. |
 | `finding.task` | string | no | The heads-down task id, when the finding is about one. |
 | `finding.evidence` | array of string | no | Refs only: sha256: blob refs, event ids, commit shas or repository paths. Command output is refused. maxItems: `20`. |
 | `finding_id` | string | no | fix: the finding (pmf-…). maxLength: `40`. |

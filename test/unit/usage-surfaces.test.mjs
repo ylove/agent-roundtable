@@ -238,8 +238,9 @@ test("statusline saves the host's figures for `usage`, labelled reported", async
   const dir = mkdtempSync(join(tmpdir(), "statusline-home-"));
   const now = Date.now();
   await statuslineText(JSON.stringify(HOST), { ...plain, home: dir, now });
-  assert.deepEqual(readHostFigures(dir, now), { model: "Opus 5.5", cost_usd: 3.5, at: new Date(now).toISOString() });
-  assert.equal(readHostFigures(dir, now + 31 * 60_000), undefined, "stale after 30 minutes");
+  assert.equal(readHostFigures(dir, now).model, "Opus 5.5");
+  assert.equal(readHostFigures(dir, now).cost_usd, 3.5);
+  assert.equal(readHostFigures(dir, now + 600_001).stale, true, "stale after ten minutes");
   const v = await collectUsage({ executions: [], home: dir, host: readHostFigures(dir, now) });
   const host = v.agents.find((a) => a.where === "host");
   assert.deepEqual(host.money, { measured: 0, reported: 3.5, estimated: 0 });
@@ -324,4 +325,15 @@ test("the report renders every state with a word and a mark, in plain text", () 
   const text = renderReport(view({ agents: [...states, agent({ id: "x", stopping: true }), agent({ id: "h", where: "host", scope: "host", money: { measured: 0, reported: 3.5, estimated: 0 } })] }), { color: false, cols: 100 });
   for (const w of ["● working", "○ idle", "■ stopped", "✓ done", "■ stopping", "◇ host"]) assert.ok(text.includes(w), w);
   assert.match(text, /\$3\.50 reported/);
+});
+
+test("statusline persists validated quotas and context", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "b1-host-")), now = Date.now();
+  await statuslineText(JSON.stringify({ rate_limits: { five_hour: { used_percentage: 25, resets_at: 1800000000 }, seven_day: { used_percentage: -1 }, spend_limit: { used_percentage: 110 } }, context_window: { used_percentage: 42, context_window_size: 200000 } }), { ...plain, home: dir, now });
+  const h = readHostFigures(dir, now);
+  assert.deepEqual(h.quotas, [{ window: "five_hour", pct: 25, resets_at: new Date(1800000000000).toISOString() }, { window: "spend_limit", pct: 110 }]);
+  assert.deepEqual(h.context, { pct: 42, window: 200000 });
+  writeFileSync(join(dir, "usage", "host.json"), JSON.stringify({ at: new Date(now).toISOString(), quotas: [{ window: "five_hour", pct: "25" }, { window: "spend_limit", pct: 1001 }], context: { pct: -1 } }));
+  assert.equal(readHostFigures(dir, now).quotas, undefined);
+  assert.equal(readHostFigures(dir, now).context, undefined);
 });

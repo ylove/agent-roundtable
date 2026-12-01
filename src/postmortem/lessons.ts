@@ -38,8 +38,11 @@ export function addLessons(key: string, items: readonly NewLesson[], at = new Da
   return added;
 }
 
-/** Lessons accepted by earlier versions remain active and can be reviewed. Flags need no sign-off. */
-export const isLegacyLesson = (lesson: Lesson): boolean => lesson.kind !== "flag" && lesson.signoff === undefined;
+/**
+ * Lessons and flags written by earlier versions without a sign-off remain active and are marked for
+ * review. Since 2.1.2 a flag, like every persisted lesson, is written only once signed off.
+ */
+export const isLegacyLesson = (lesson: Lesson): boolean => lesson.signoff === undefined;
 
 export const activeLessons = (key: string): Lesson[] => loadLessons(key).filter((l) => l.superseded_by === undefined);
 

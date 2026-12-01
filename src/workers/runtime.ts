@@ -53,7 +53,7 @@ export interface RuntimeResultLine {
   type: typeof LINE_RESULT;
   ok: boolean;
   text: string;
-  usage: { inputTokens: number; outputTokens: number };
+  usage: { inputTokens: number; outputTokens: number; reasoningTokens?: number };
   usage_estimated: boolean;
   cost_usd?: number;
   model?: string;
@@ -98,7 +98,7 @@ export function parseRuntimeLine(line: string, acc: RunAccumulator): void {
   if (!o || typeof o !== "object" || o.type !== LINE_RESULT) return;
   const u = (o.usage ?? {}) as Record<string, unknown>;
   const prev = acc.usage ?? { inputTokens: 0, outputTokens: 0 };
-  acc.usage = { inputTokens: prev.inputTokens + num(u.inputTokens), outputTokens: prev.outputTokens + num(u.outputTokens) };
+  acc.usage = { inputTokens: prev.inputTokens + num(u.inputTokens), outputTokens: prev.outputTokens + num(u.outputTokens), ...((u.reasoningTokens !== undefined || prev.reasoningTokens !== undefined) && { reasoningTokens: (prev.reasoningTokens ?? 0) + num(u.reasoningTokens) }) };
   if (o.usage_estimated === true) acc.tokensEstimated = true;
   if (typeof o.cost_usd === "number" && Number.isFinite(o.cost_usd) && o.cost_usd >= 0) acc.costUsd = (acc.costUsd ?? 0) + o.cost_usd;
   if (typeof o.model === "string") (acc as RunAccumulator & { model?: string }).model = o.model;

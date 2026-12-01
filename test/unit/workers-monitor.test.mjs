@@ -180,7 +180,7 @@ test("parseCodexLine and RunMonitor: thread id, last message, summed turn usage 
   assert.equal(m.acc.lastText, "OK");
   assert.deepEqual(m.acc.mcpServers, ["roundtable"]);
   assert.deepEqual(p.drafts.map((d) => d.type), ["budget.usage_recorded"], "no attestation for codex");
-  assert.deepEqual(p.drafts[0].payload.tokens, { inputTokens: 14287, outputTokens: 8, cacheReadTokens: 12288 });
+  assert.deepEqual(p.drafts[0].payload.tokens, { inputTokens: 1999, outputTokens: 5, cacheReadTokens: 12288, reasoningTokens: 3 });
   assert.equal(p.drafts[0].payload.estimated, true);
   assert.equal(p.drafts[0].payload.model, "gpt-5.6");
 
@@ -237,4 +237,10 @@ test("a stopped worker is no attestation failure, unless it printed an init line
   const unstopped = file();
   writeFileSync(unstopped, "");
   assert.equal(monitor(unstopped).finish({ code: 1 }).find((d) => d.type === "agent.attested").payload.ok, false, "any other exit without init still fails");
+});
+
+test("Codex recorded cache and reasoning classes do not inflate totals", () => {
+  const acc = { done: false, lines: 0 };
+  codex.parseCodexLine('{"type":"turn.completed","usage":{"input_tokens":15515,"cached_input_tokens":12160,"cache_write_input_tokens":0,"output_tokens":19,"reasoning_output_tokens":12}}', acc);
+  assert.deepEqual(acc.usage, { inputTokens: 3355, cacheReadTokens: 12160, cacheWriteTokens: 0, outputTokens: 19, reasoningTokens: 12 });
 });

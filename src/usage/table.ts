@@ -62,6 +62,8 @@ export interface TableLine {
   session: string;
   kind: string;
   agent: string;
+  step?: string;
+  cost?: { cur: string; amt: number; prov: Provenance };
   /** Provider-call outcome; separate from token accounting rows. */
   outcome?: "ok" | "auth" | "rate_limit" | "timeout" | "error";
   latency_ms?: number;
@@ -71,7 +73,7 @@ export interface TableLine {
   cred?: string;
   provider?: string;
   model?: string;
-  tokens?: { input: number; output: number; cache_read: number; cache_write: number };
+  tokens?: { input: number; output: number; cache_read: number; cache_write: number; reasoning?: number };
   tokens_prov?: Provenance;
   usd?: number;
   usd_prov?: Provenance;
@@ -91,6 +93,9 @@ export function parseLine(raw: unknown): TableLine | null {
   if (typeof o.server !== "string" || !SERVER_ID_RE.test(o.server)) return null;
   if (typeof o.kind !== "string" || typeof o.agent !== "string") return null;
   const line: TableLine = { at: o.at, server: o.server, session: o.session, kind: clean(o.kind, 40), agent: clean(o.agent, 64) };
+  if (typeof o.step === "string") line.step = clean(o.step, 40);
+  const cost = validCost(o.cost);
+  if (cost) line.cost = cost;
   if (o.event === "stopped") {
     line.event = "stopped";
     line.by = clean(o.by, 64);
@@ -105,6 +110,7 @@ export function parseLine(raw: unknown): TableLine | null {
   const t = o.tokens as Record<string, unknown> | undefined;
   if (t && typeof t === "object") {
     line.tokens = { input: num(t.input), output: num(t.output), cache_read: num(t.cache_read), cache_write: num(t.cache_write) };
+    if (typeof t.reasoning === "number" && Number.isFinite(t.reasoning) && t.reasoning >= 0) line.tokens.reasoning = num(t.reasoning);
     line.tokens_prov = isProv(o.tokens_prov) ? o.tokens_prov : "measured";
   }
   if (typeof o.usd === "number" && Number.isFinite(o.usd) && o.usd >= 0) {
@@ -117,10 +123,24 @@ export function parseLine(raw: unknown): TableLine | null {
 /** Append one line to today's ledger (0600, one write). Names are scrubbed; there is no free text. */
 /** Bumped on every in-process ledger write, so memoised routing history never lags a local write. */
 export let tableWrites = 0;
+const listeners = new Set<(line: TableLine) => void>();
+export function onTableLine(listener: (line: TableLine) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+function validCost(value: unknown): TableLine["cost"] {
+  if (!value || typeof value !== "object") return undefined;
+  const c = value as Record<string, unknown>;
+  return typeof c.cur === "string" && /^[A-Z]{3}$/.test(c.cur) && typeof c.amt === "number" && Number.isFinite(c.amt) && c.amt >= 0 && isProv(c.prov)
+    ? { cur: c.cur, amt: num(c.amt), prov: c.prov } : undefined;
+}
 
 export function appendTableLine(line: TableLine, home = ROUNDTABLE_HOME): void {
   // Only the known fields, so no free text can ride along.
   const safe: TableLine = { at: line.at, server: line.server, session: line.session, kind: clean(line.kind, 40), agent: clean(line.agent, 64) };
+  if (line.step !== undefined) safe.step = clean(line.step, 40);
+  const cost = validCost(line.cost);
+  if (cost) safe.cost = cost;
   if (line.outcome !== undefined) safe.outcome = line.outcome;
   if (line.latency_ms !== undefined) safe.latency_ms = num(line.latency_ms);
   if (line.cred !== undefined && /^[0-9a-f]{16}$/.test(line.cred)) safe.cred = line.cred;
@@ -128,6 +148,7 @@ export function appendTableLine(line: TableLine, home = ROUNDTABLE_HOME): void {
   if (line.provider !== undefined) safe.provider = clean(line.provider, 64);
   if (line.model !== undefined) safe.model = clean(line.model, 200);
   if (line.tokens !== undefined) safe.tokens = { input: num(line.tokens.input), output: num(line.tokens.output), cache_read: num(line.tokens.cache_read), cache_write: num(line.tokens.cache_write) };
+  if (safe.tokens && line.tokens?.reasoning !== undefined) safe.tokens.reasoning = num(line.tokens.reasoning);
   if (line.tokens_prov !== undefined) safe.tokens_prov = line.tokens_prov;
   if (line.usd !== undefined) safe.usd = num(line.usd);
   if (line.usd_prov !== undefined) safe.usd_prov = line.usd_prov;
@@ -136,6 +157,7 @@ export function appendTableLine(line: TableLine, home = ROUNDTABLE_HOME): void {
   mkdirPrivate(usageDir(home));
   appendFileSync(join(usageDir(home), `table-${day(Date.parse(line.at) || Date.now())}.jsonl`), JSON.stringify(safe) + "\n", { mode: 0o600 });
   tableWrites++;
+  for (const listener of listeners) { try { listener(structuredClone(safe)); } catch { /* Listeners cannot fail an append. */ } }
 }
 
 /** The ledger lines of the given days (YYYY-MM-DD), oldest first. Unreadable lines are skipped. */
@@ -219,6 +241,8 @@ export interface LiveSession {
   reached?: boolean;
   /** A turn is in flight. */
   busy?: boolean;
+  phase?: "running" | "waiting";
+  working?: Array<{ agent: string; step?: string; since: string }>;
 }
 
 export interface LiveFile {
@@ -244,6 +268,11 @@ export function newServerId(): string {
   return id;
 }
 
+function cleanWorking(entries: unknown[]): NonNullable<LiveSession["working"]> {
+  return entries.filter((v): v is Record<string, unknown> => !!v && typeof v === "object" && typeof (v as Record<string, unknown>).agent === "string" && typeof (v as Record<string, unknown>).since === "string" && Number.isFinite(Date.parse((v as Record<string, unknown>).since as string)))
+    .slice(0, 16).map(v => ({ agent: clean(v.agent, 64), since: v.since as string, ...(typeof v.step === "string" && { step: clean(v.step, 40) }) }));
+}
+
 export function writeLiveFile(server: string, file: Omit<LiveFile, "host" | "heartbeat_at">, home = ROUNDTABLE_HOME): void {
   mkdirPrivate(liveDir(home));
   const body: LiveFile = {
@@ -251,7 +280,7 @@ export function writeLiveFile(server: string, file: Omit<LiveFile, "host" | "hea
     host: hostname(),
     started: file.started,
     heartbeat_at: new Date().toISOString(),
-    sessions: file.sessions.map((s) => ({ ...s, kind: clean(s.kind, 40), agents: s.agents.map((a) => clean(a, 64)) })),
+    sessions: file.sessions.map((s) => ({ ...s, ...(s.working && { working: cleanWorking(s.working) }), kind: clean(s.kind, 40), agents: s.agents.map((a) => clean(a, 64)) })),
   };
   writeFileAtomic(join(liveDir(home), `${server}.json`), JSON.stringify(body) + "\n");
 }
@@ -289,6 +318,8 @@ export function readLiveServers(now = Date.now(), home = ROUNDTABLE_HOME): LiveS
         if (typeof o?.id !== "string" || !SESSION_ID_RE.test(o.id)) continue;
         sessions.push({
           id: o.id,
+          ...(o.phase === "running" || o.phase === "waiting" ? { phase: o.phase } : {}),
+          ...(Array.isArray(o.working) && { working: cleanWorking(o.working) }),
           kind: clean(o.kind, 40),
           agents: (Array.isArray(o.agents) ? o.agents : []).filter((a): a is string => typeof a === "string").slice(0, 32).map((a) => clean(a, 64)),
           started: typeof o.started === "string" ? o.started : "",
@@ -312,6 +343,8 @@ export interface StopRequest {
   id: string;
   session: string;
   agent: string;
+  step?: string;
+  cost?: { cur: string; amt: number; prov: Provenance };
   by: string;
   surface: "dashboard" | "cli" | "tool";
   at: string;

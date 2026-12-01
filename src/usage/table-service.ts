@@ -15,6 +15,7 @@ import { setCapStopper, sessionCapView, sweepSessionCaps } from "./session-caps.
 import { activeLiveSessionIds } from "./live-limit.js";
 import { liveDuels } from "../table/live-duels.js";
 import { setTimeout as sleep } from "node:timers/promises";
+import { clean as cleanText } from "../table/text.js";
 import { agentKey } from "../agents.js";
 import { ROUNDTABLE_HOME, sessionRetentionDays } from "../config.js";
 import { appendAudit } from "../security/audit.js";
@@ -27,6 +28,7 @@ import { endUltraplan, ultraplans } from "../sessions/ultraplan.js";
 import {
   abortSession,
   busySessions,
+  inflightCalls,
   currentServerId,
   setServerId,
   stoppedSessions,
@@ -45,7 +47,7 @@ import {
   type StopRequest,
 } from "./table.js";
 
-const clean = (s: string, max: number): string => scrub(s).replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
+const clean = (s: string, max: number): string => cleanText(scrub(s)).replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
 
 interface LiveInfo {
   id: string;
@@ -92,7 +94,8 @@ export function findSession(id: string): LiveInfo | undefined {
 /** The live sessions for usage/live/<server-id>.json. */
 export function liveSessions(): LiveSession[] {
   const busy = busySessions();
-  return sessions().map((s) => ({ id: s.id, kind: s.kind, agents: s.agents.slice(0, 32), started: s.started, ...(sessionCapView(s.id) ?? {}), ...((busy.has(s.id) || isSessionBusy(s.id)) && { busy: true }) }));
+  const calls = inflightCalls();
+  return sessions().map((s) => ({ phase: busy.has(s.id) ? "running" : "waiting", working: calls.filter(c => c.session === s.id).slice(0, 16).map(c => ({ agent: clean(c.agent, 64), since: c.since, ...(c.step !== undefined && { step: clean(c.step, 40) }) })), id: s.id, kind: s.kind, agents: s.agents.slice(0, 32), started: s.started, ...(sessionCapView(s.id) ?? {}), ...((busy.has(s.id) || isSessionBusy(s.id)) && { busy: true }) }));
 }
 
 export interface SessionStop {

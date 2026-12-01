@@ -18,7 +18,7 @@ import { ROUNDTABLE_HOME } from "../config.js";
 import { mkdirPrivate, writeFileAtomic } from "../security/fs-safe.js";
 import { scrub } from "../security/secrets.js";
 import { useText, usdBudget, usd } from "./format.js";
-import { collectUsage, type HostFigures } from "./model.js";
+import { collectUsage, type HostFigures as BaseHostFigures } from "./model.js";
 import { usageDir } from "./table.js";
 import { moneyTotal, REPORT_MAX_USD, tokenTotal, type UsageAgent, type UsageView } from "./types.js";
 
@@ -41,7 +41,15 @@ export interface StatuslineOptions {
 // The host's JSON
 // ---------------------------------------------------------------------------
 
+export const HOST_FIGURES_STALE_MS = 600_000;
+export interface HostFigures extends BaseHostFigures {
+  quotas?: Array<{ window: "five_hour" | "seven_day" | "spend_limit"; pct: number; resets_at?: string }>;
+  context?: { pct: number; window?: number };
+  stale?: boolean;
+}
 export interface HostInput {
+  spend?: { pct: number; resets_at?: number };
+  context?: { pct: number; window?: number };
   model?: string;
   project?: string;
   five?: { pct: number; resets_at?: number };
@@ -73,12 +81,14 @@ function resetMs(v: unknown): number | undefined {
   return undefined;
 }
 
+const validPct = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1000;
+
 function window(v: unknown): HostInput["five"] {
   const o = obj(v);
   const pct = o?.used_percentage;
-  if (typeof pct !== "number" || !Number.isFinite(pct)) return undefined;
+  if (!validPct(pct)) return undefined;
   const at = resetMs(o?.resets_at);
-  return { pct: Math.min(999, Math.max(0, Math.round(pct))), ...(at !== undefined && { resets_at: at }) };
+  return { pct, ...(at !== undefined && { resets_at: at }) };
 }
 
 /** What the host's status line JSON told us. Invalid JSON, wrong types and missing fields give less, never an error. */
@@ -103,6 +113,10 @@ export function parseHost(raw: string): HostInput {
   if (five) out.five = five;
   const seven = window(rl?.seven_day);
   if (seven) out.seven = seven;
+  const spend = window(rl?.spend_limit);
+  if (spend) out.spend = spend;
+  const context = obj(j.context_window);
+  if (validPct(context?.used_percentage)) out.context = { pct: context.used_percentage, ...(typeof context.context_window_size === "number" && Number.isFinite(context.context_window_size) && context.context_window_size > 0 && { window: context.context_window_size }) };
   const cost = obj(j.cost)?.total_cost_usd;
   if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) out.cost_usd = Math.min(cost, REPORT_MAX_USD);
   return out;
@@ -147,7 +161,7 @@ export function visibleWidth(s: string): number {
 // ---------------------------------------------------------------------------
 
 function windowText(prefix: string, w: NonNullable<HostInput["five"]>, withReset: boolean, paint: Paint): string {
-  const pct = `${w.pct}%`;
+  const pct = `${Math.round(w.pct)}%`;
   const shown = w.pct >= 90 ? paint(RED, pct) : w.pct >= 70 ? paint(AMBER, pct) : pct;
   return `${prefix} ${shown}${withReset && w.resets_at !== undefined ? `→${clock(w.resets_at)}` : ""}`;
 }
@@ -271,27 +285,38 @@ function writeCache(home: string, view: UsageView, now: number): void {
   }
 }
 
+function safeHost(h: HostFigures): HostFigures {
+  const quotas: NonNullable<HostFigures["quotas"]> = [];
+  for (const q of Array.isArray(h.quotas) ? h.quotas : []) {
+    if (!q || !["five_hour", "seven_day", "spend_limit"].includes(q.window) || !validPct(q.pct)) continue;
+    quotas.push({ window: q.window, pct: q.pct, ...(typeof q.resets_at === "string" && Number.isFinite(Date.parse(q.resets_at)) && { resets_at: new Date(q.resets_at).toISOString() }) });
+  }
+  return {
+    ...(typeof h.model === "string" && { model: label(h.model, 40) }),
+    ...(typeof h.cost_usd === "number" && Number.isFinite(h.cost_usd) && h.cost_usd >= 0 && { cost_usd: Math.min(h.cost_usd, REPORT_MAX_USD) }),
+    ...(quotas.length && { quotas: quotas.slice(0, 3) }),
+    ...(h.context && validPct(h.context.pct) && { context: { pct: h.context.pct, ...(typeof h.context.window === "number" && Number.isFinite(h.context.window) && h.context.window > 0 && { window: h.context.window }) } }),
+    ...(typeof h.at === "string" && { at: h.at }),
+  };
+}
+
 /** The host agent's latest figures, for `usage` (the status line writes them; they are reported, not measured). */
 export function writeHostFigures(home: string, h: HostFigures): void {
   try {
     mkdirPrivate(usageDir(home));
-    writeFileAtomic(join(usageDir(home), "host.json"), JSON.stringify(h) + "\n");
+    writeFileAtomic(join(usageDir(home), "host.json"), JSON.stringify(safeHost(h)) + "\n");
   } catch {
     /* best effort */
   }
 }
 
-/** The host's figures the status line saved less than `maxAgeMs` ago. */
-export function readHostFigures(home = ROUNDTABLE_HOME, now = Date.now(), maxAgeMs = 30 * 60_000): HostFigures | undefined {
+/** Saved host figures retain their age and are marked stale after `maxAgeMs`. */
+export function readHostFigures(home = ROUNDTABLE_HOME, now = Date.now(), maxAgeMs = HOST_FIGURES_STALE_MS): HostFigures | undefined {
   try {
     const h = JSON.parse(readFileSync(join(usageDir(home), "host.json"), "utf8")) as HostFigures;
     const at = typeof h.at === "string" ? Date.parse(h.at) : NaN;
-    if (!Number.isFinite(at) || now - at > maxAgeMs) return undefined;
-    return {
-      ...(typeof h.model === "string" && { model: label(h.model, 40) }),
-      ...(typeof h.cost_usd === "number" && Number.isFinite(h.cost_usd) && h.cost_usd >= 0 && { cost_usd: Math.min(h.cost_usd, REPORT_MAX_USD) }),
-      at: h.at,
-    };
+    if (!Number.isFinite(at)) return undefined;
+    return { ...safeHost(h), ...(now - at > maxAgeMs && { stale: true }) };
   } catch {
     return undefined;
   }
@@ -328,8 +353,10 @@ export async function statuslineText(stdin: string, o: RunOptions): Promise<stri
   let view: UsageView | undefined;
   try {
     view = await viewFor(home, now);
-    if (existsSync(home) && (host.cost_usd !== undefined || host.model)) {
-      writeHostFigures(home, { ...(host.model && { model: host.model }), ...(host.cost_usd !== undefined && { cost_usd: host.cost_usd }), at: new Date(now).toISOString() });
+    if (existsSync(home) && (host.cost_usd !== undefined || host.model || host.five || host.seven || host.spend || host.context)) {
+      writeHostFigures(home, { ...(host.model && { model: host.model }), ...(host.cost_usd !== undefined && { cost_usd: host.cost_usd }), at: new Date(now).toISOString(),
+        quotas: ([["five_hour", host.five], ["seven_day", host.seven], ["spend_limit", host.spend]] as const).flatMap(([window, q]) => q ? [{ window, pct: q.pct, ...(q.resets_at !== undefined && Number.isFinite(q.resets_at) && Math.abs(q.resets_at) <= 8.64e15 && { resets_at: new Date(q.resets_at).toISOString() }) }] : []),
+        ...(host.context && { context: host.context }) });
     }
     return renderStatusline(view, host, o).join("\n");
   } catch {

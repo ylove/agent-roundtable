@@ -188,7 +188,7 @@ export async function startMeeting(
     const toolNotes: string[] = [];
     try {
       connectors = checked.names.length ? await startSeatConnectors(checked.names, { signal: connectorOptions.signal, seatConnectors: checked.seatConnectors, onNote: use => toolNotes.push(use.note) }) : undefined;
-      assistantMessage = await metered({ session: meetingId, kind: "meeting", agent }, () => {
+      assistantMessage = await metered({ session: meetingId, kind: "meeting", step: "turn 1", agent }, () => {
         const messages = [{ role: "user" as const, content: userMessage }];
         const options = meetingCallOptions({ provider: provider as LLMProvider, model: resolvedModel, baseUrl, maxOutputTokens: chosen?.maxOutputTokens });
         if (connectors) return withSeatConnectors(connectors, () => callSeat(systemPrompt, messages, options, { agent, onModelFallback: replacement => { resolvedModel = replacement; if (chosen) chosen.model = replacement; } }));
@@ -283,7 +283,7 @@ async function runMeetingTurn(meetingId: string, message: string): Promise<strin
   const status = meetingPrototypeStatus(meeting);
   if (status && request.length > 0) request[request.length - 1].content += status;
 
-  const assistantMessage = await metered({ session: meeting.id, kind: "meeting", agent: meeting.agent }, () => callMeetingAgent(meeting, meeting.systemPrompt, request));
+  const assistantMessage = await metered({ session: meeting.id, kind: "meeting", step: `turn ${Math.floor(meeting.messages.length / 2) + 1}`, agent: meeting.agent }, () => callMeetingAgent(meeting, meeting.systemPrompt, request));
 
   await recordMeetingAgentReply(meeting, assistantMessage, record);
 
@@ -322,10 +322,10 @@ async function closeMeeting(meetingId: string, requestSummary: boolean): Promise
           "Please provide a brief summary of what we discussed and any action items or conclusions. Do not include DISSENT tags or extraction blocks.",
       },
     ];
-    summary = withoutDissentBlocks(await metered({ session: meeting.id, kind: "meeting", agent: meeting.agent }, () => callMeetingAgent(meeting, meeting.systemPrompt, summaryMessages)));
+    summary = withoutDissentBlocks(await metered({ session: meeting.id, kind: "meeting", step: `turn ${Math.floor(meeting.messages.length / 2) + 1}`, agent: meeting.agent }, () => callMeetingAgent(meeting, meeting.systemPrompt, summaryMessages)));
     if (meeting.mode === "debate") {
       const messages = [...summaryMessages.slice(0, -1), { role: "user" as const, content: buildDissentSummaryPrompt("challenger", meeting.agenda ?? "") }];
-      const content = await metered({ session: meeting.id, kind: "meeting", agent: meeting.agent }, () => callMeetingAgent(meeting, meeting.systemPrompt, messages));
+      const content = await metered({ session: meeting.id, kind: "meeting", step: `turn ${Math.floor(meeting.messages.length / 2) + 1}`, agent: meeting.agent }, () => callMeetingAgent(meeting, meeting.systemPrompt, messages));
       dissentSummaries.push({ agent: meeting.agent, content });
     }
   }

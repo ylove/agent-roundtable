@@ -61,7 +61,9 @@ export async function handleUsageTool(name: string, args: ToolArgs): Promise<Cal
   const action = a.action ?? "report";
   switch (action) {
     case "report": {
-      const host = readHostFigures();
+      // The usage view leaves out host figures older than 30 minutes; the observability panel shows them as stale.
+      const saved = readHostFigures(undefined, undefined, 30 * 60_000);
+      const host = saved && !saved.stale ? saved : undefined;
       const view = await collectUsage({ ...(a.execution_id && { executions: [a.execution_id] }), ...(host && { host }) });
       const narrowed = a.session_id || a.agent || a.execution_id ? filterView(view, { execution: a.execution_id, session: a.session_id, agent: a.agent }) : view;
       return render(redactedView(narrowed));

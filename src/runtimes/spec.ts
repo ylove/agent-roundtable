@@ -8,7 +8,7 @@ export function argvPrompt(prompt: string): string {
 }
 
 export type UsagePath = string | string[];
-export interface RuntimeUsage { inputTokens?: UsagePath; outputTokens?: UsagePath; costUsd?: UsagePath }
+export interface RuntimeUsage { inputTokens?: UsagePath; outputTokens?: UsagePath; costUsd?: UsagePath; reasoningTokens?: UsagePath; reasoningInOutput?: boolean }
 export type RuntimeOutput =
   | { mode: "text"; stripDecoration?: boolean }
   | { mode: "json"; path: string; status?: { path: string; success: string; errorPath?: string; deniedPath?: string } }
@@ -51,7 +51,8 @@ export function validateRuntimeSpec(value: unknown, partial = false): asserts va
     if (o.mode === "jsonl" && (!record(o.filter) || !Object.keys(o.filter).length || Object.keys(o.filter).length > 8 || Object.entries(o.filter).some(([k, v]) => !path(k) || !(safeString(v) || (Array.isArray(v) && v.length > 0 && v.length <= 8 && v.every(safeString)))))) throw new Error("Invalid runtime event filter.");
   }
   if (value.modelFlag !== undefined && (typeof value.modelFlag !== "string" || !/^--?[a-zA-Z][a-zA-Z0-9-]{0,63}$/.test(value.modelFlag))) throw new Error("Invalid runtime model flag.");
-  if (value.usage !== undefined && (!record(value.usage) || !keys(value.usage, ["inputTokens", "outputTokens", "costUsd"]) || Object.values(value.usage).some(v => {
+  if (value.usage !== undefined && (!record(value.usage) || !keys(value.usage, ["inputTokens", "outputTokens", "costUsd", "reasoningTokens", "reasoningInOutput"]) || Object.entries(value.usage).some(([k, v]) => {
+    if (k === "reasoningInOutput") return typeof v !== "boolean";
     const paths = Array.isArray(v) ? v : [v];
     return !paths.length || paths.length > 8 || paths.some(p => typeof p !== "string" || p.length > 256 || !p.split(".").every(part => part === "*" || path(part)));
   }))) throw new Error("Invalid runtime usage paths.");

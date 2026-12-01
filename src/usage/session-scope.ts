@@ -12,7 +12,7 @@
 // table), the call is left to it: the heads-down ledger owns that spend, so it is never counted twice.
 // ============================================================================
 
-import { recordSessionSpend, stopCappedSession, clearSessionCap, sessionCapView } from "./session-caps.js";
+import { recordSessionSpend, stopCappedSession, sessionCapView } from "./session-caps.js";
 import { scrub } from "../security/secrets.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { agentKey } from "../agents.js";
@@ -120,9 +120,12 @@ export function abortSession(session: string, reason: string): void {
   controllers.get(session)!.abort(new Error(reason));
 }
 
-/** Forget the controllers of sessions that are no longer live and have no turn in flight. */
-export function sweepControllers(live: ReadonlySet<string>): void {
-  for (const id of [...controllers.keys()]) if (!live.has(id) && !turns.get(id)) { controllers.delete(id); clearSessionCap(id); }
+/**
+ * Forget the controllers of sessions that are no longer held and have no turn in flight. Spend caps
+ * are swept separately by sweepSessionCaps, which keeps a cap through a session's opening.
+ */
+export function sweepControllers(held: (id: string) => boolean): void {
+  for (const id of [...controllers.keys()]) if (!held(id) && !turns.get(id)) controllers.delete(id);
 }
 
 export function busySessions(): Set<string> {

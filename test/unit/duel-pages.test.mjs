@@ -379,3 +379,16 @@ test("turn text renders light markdown safely, zero dissents are muted, and one 
   assert.match(DUEL_CSS, /@media\(min-width:821px\)\{\.seat-roster\{display:none\}\}/);
   assert.match(DUEL_CSS, /@media\(max-width:560px\)\{\.table-card\{display:none\}\}/);
 });
+
+test("turn previews bound repeated link prefixes and keep normal link labels", () => {
+  for (const prefix of ["[a](", "![a]("]) {
+    const data = duelData("duel-preview", fixture());
+    data.turns[0].text = prefix.repeat(32000);
+    const start = performance.now();
+    renderDuel("/token/", data);
+    assert.ok(performance.now() - start < 150);
+  }
+  const data = duelData("duel-preview", fixture());
+  data.turns[0].text = "[label](https://x.example) " + "ordinary words ".repeat(100);
+  assert.match(renderDuel("/token/", data), /class="turn-preview">label ordinary/);
+});

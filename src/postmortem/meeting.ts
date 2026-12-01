@@ -20,7 +20,7 @@ import { newId } from "../ids.js";
 import { withUsageSink } from "../providers/usage.js";
 import { lineFor } from "../usage/session-scope.js";
 import { collaborations, continueCollaboration, endCollaboration, startCollaboration, ORCHESTRATOR } from "../sessions/collaborations.js";
-import { applyMemory, applyPersonaAddendum, artifactCounts, parseArtifactBlock } from "./artifacts.js";
+import { applyMemory, applyPersonaAddendum, artifactCounts, artifactHash, parseArtifactBlock } from "./artifacts.js";
 import { buildPostmortemContext, withholdHumanWords } from "./context.js";
 import { reviewedDissents } from "./dissents.js";
 import { executionOf, readDraft, scopeLabel } from "./draft.js";
@@ -306,7 +306,8 @@ function resultOf(r: PostmortemRecord, warnings: string[], lessonsAdded: number,
   return {
     status: "concluded", pm: r.pm, ...(already && { already_concluded: true as const }), record: recordPath(r.project, r.pm, "md"),
     summary: r.summary ?? summaryParagraph(r), accepted, pending: r.pending ?? [], rejected: r.rejected ?? [],
-    not_accepted: r.proposed.map((a) => a.id).filter((id) => !accepted.includes(id) && !(r.rejected ?? []).some((x) => x.id === id)),
+    // Flags are made by the engine at conclusion, so they are never the orchestrator's to accept.
+    not_accepted: r.proposed.filter((a) => a.kind !== "flag").map((a) => a.id).filter((id) => !accepted.includes(id) && !(r.rejected ?? []).some((x) => x.id === id)),
     applied: r.applied ?? [],
     follow_ups: r.proposed.filter((a) => a.kind === "fix" && accepted.includes(a.id)).map((a) => ({ id: a.id, target: a.target, text: a.text })),
     flagged: r.flagged ?? [], lessons_added: lessonsAdded, warnings,
@@ -314,7 +315,7 @@ function resultOf(r: PostmortemRecord, warnings: string[], lessonsAdded: number,
   };
 }
 
-const LESSON_KIND: Partial<Record<PostmortemArtifactKind, NewLesson["kind"]>> = { rule: "rule", agent_rule: "agent_rule", contract_rule: "contract_rule" };
+const LESSON_KIND: Partial<Record<PostmortemArtifactKind, NewLesson["kind"]>> = { rule: "rule", agent_rule: "agent_rule", contract_rule: "contract_rule", flag: "flag" };
 
 /** Identity syntax shared by CLI sign-off and the dashboard; requires no state reads. */
 export function validateSignoffIdentity(identity: string): string {
@@ -343,7 +344,7 @@ async function applySignedArtifact(rec: PostmortemRecord, proj: ProjectRef, a: A
   if (a.kind === "persona_addendum") done = await applyPersonaAddendum(a, rec.pm, new Date(signoff.at), rec.refs?.[a.target]);
   else if (a.kind === "memory") done = applyMemory(a, rec.pm, proj, rec.memory_target === "claude");
   else {
-    addLessons(rec.project, [{ kind: LESSON_KIND[a.kind]!, target: a.kind === "agent_rule" ? a.target : "project", text: a.text, pm: rec.pm, findings: a.findings, signoff }], signoff.at);
+    addLessons(rec.project, [{ kind: LESSON_KIND[a.kind]!, target: a.kind === "agent_rule" ? a.target : "project", text: a.text, pm: rec.pm, findings: a.findings, signoff, ...(a.kind === "flag" && { flag: true as const }) }], signoff.at);
     done = { id: a.id, kind: a.kind, target: a.target, hash: a.hash, path: "lessons.json", note: "added to the project's lessons" };
   }
   done.signoff = signoff;
@@ -448,7 +449,6 @@ export async function concludePostmortem(i: ConcludeInput): Promise<ConcludeResu
     // A damaged lessons.json fails here, before any persona or memory file is written.
     loadLessons(rec.project);
     const applied: AppliedArtifact[] = [];
-    const lessons: NewLesson[] = [];
     const now = new Date();
     const audit = (done: AppliedArtifact) => auditApplied(rec, done);
     for (const a of rec.proposed.filter((x) => accept.includes(x.id))) {
@@ -500,10 +500,29 @@ export async function concludePostmortem(i: ConcludeInput): Promise<ConcludeResu
       const clearer = rec.proposed.filter((a) => ok.has(a.id) && applied.some((done) => done.id === a.id && done.signoff) && a.findings.includes(f.id) && a.kind !== "memory" && a.kind !== "dissent_score").map((a) => a.text).join(" ");
       return { finding: f.id, category: f.category, misread: f.summary, ...(clearer && { clearer: clearer.slice(0, 600) }) };
     });
+    // Each flag is an engine-made artifact that reaches later contracts and plans only once signed off:
+    // at once in `any` mode with a valid orchestrator identity, otherwise through the CLI, dashboard or
+    // (in `any` mode) the signoff action, like every persisted kind.
+    const flagBy = flagged.length && lessonSignoffMode() === "any" && i.orchestrator !== undefined
+      ? by ?? await validateSignoff(rec, proj, i.orchestrator).catch(() => undefined) : undefined;
+    let next = Math.max(0, ...rec.proposed.map((a) => Number(a.id.slice(1)) || 0)) + 1;
     for (const f of flagged) {
-      lessons.push({ kind: "flag", target: "project", flag: true, text: `${f.misread}${f.clearer ? ` Clearer: ${f.clearer}` : ""}`.slice(0, 1200), pm: rec.pm, findings: [f.finding] });
+      const text = `${f.misread}${f.clearer ? ` Clearer: ${f.clearer}` : ""}`.slice(0, 1200);
+      const a: Artifact = { id: `a${next++}`, kind: "flag", target: "project", findings: [f.finding], text, hash: artifactHash("flag", "project", text) };
+      rec.proposed = [...rec.proposed, a];
+      if (flagBy === undefined) {
+        pending.push(a.id);
+        applied.push({ id: a.id, kind: a.kind, target: a.target, hash: a.hash, note: "pending sign-off" });
+        continue;
+      }
+      try {
+        applied.push(await applySignedArtifact(rec, proj, a, { by: flagBy, at: now.toISOString() }, warnings));
+        lessonsAdded++;
+      } catch (e) {
+        warnings.push(`${a.id} (flag → project) was not applied: ${errText(e)}`);
+        applied.push({ id: a.id, kind: a.kind, target: a.target, hash: a.hash, note: `failed: ${errText(e)}` });
+      }
     }
-    lessonsAdded += lessons.length ? addLessons(rec.project, lessons, now.toISOString()).length : 0;
     for (const a of rec.proposed.filter((x) => ok.has(x.id) && x.kind === "fix")) await audit(applied.find((x) => x.id === a.id)!);
     const concluded: PostmortemRecord = {
       ...rec, status: "concluded", concluded_at: now.toISOString(), closing,
@@ -550,7 +569,8 @@ async function finishConclusion(record: PostmortemRecord, warnings: string[], le
         if (published?.type === "postmortem.concluded" && published.payload.record === blob) return { events: [] };
         return { events: [{
           type: "postmortem.concluded", source: orchestratorSource(state.contract?.scope.orchestrator ?? "orchestrator"),
-          payload: { id: current.pm, artifacts: artifactCounts(ok), flagged: current.flagged?.length ?? 0, record: blob },
+          // Flags are counted by `flagged`; the per-kind counts stay those the orchestrator accepted.
+          payload: { id: current.pm, artifacts: artifactCounts(ok.filter((a) => a.kind !== "flag")), flagged: current.flagged?.length ?? 0, record: blob },
         } as AnyEventDraft] };
       });
     } catch (e) {

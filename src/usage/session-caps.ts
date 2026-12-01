@@ -7,7 +7,12 @@ import { budgetEstimate } from "../providers/router.js";
 import type { TableLine } from "./table.js";
 
 export interface SessionCap { maxUsd: number; spentUsd: number; reached: boolean }
-interface CapState extends SessionCap { onReached?: () => void; onSpend?: () => void }
+interface CapState extends SessionCap { since: number; onReached?: () => void; onSpend?: () => void }
+/**
+ * A cap set while its session is still opening (seat preparation, connectors) is kept this long even
+ * though no session lists it yet; every start path clears its own cap when the session fails to open.
+ */
+export const CAP_OPENING_GRACE_MS = 120_000;
 const caps = new Map<string, CapState>();
 const stopping = new Map<string, Promise<void>>();
 let stopper: ((id: string) => Promise<unknown>) | undefined;
@@ -22,15 +27,16 @@ export function validateSessionCap(maxUsd: unknown): asserts maxUsd is number | 
 export function setSessionCap(id: string, maxUsd: number | undefined, spentUsd = 0, onReached?: () => void): void {
   validateSessionCap(maxUsd);
   caps.delete(id);
-  if (maxUsd !== undefined) caps.set(id, { maxUsd, spentUsd, reached: spentUsd >= maxUsd, onReached });
+  if (maxUsd !== undefined) caps.set(id, { maxUsd, spentUsd, reached: spentUsd >= maxUsd, since: Date.now(), onReached });
 }
 export function sessionCapView(id: string): SessionCap | undefined {
   const cap = caps.get(id);
   return cap && { maxUsd: cap.maxUsd, spentUsd: cap.spentUsd, reached: cap.reached };
 }
 export function clearSessionCap(id: string): void { caps.delete(id); }
-export function sweepSessionCaps(live: ReadonlySet<string>): void {
-  for (const id of caps.keys()) if (!live.has(id)) caps.delete(id);
+/** Drop the caps of sessions that are gone: not held by any live, busy or opening session, and past the opening grace. */
+export function sweepSessionCaps(held: (id: string) => boolean, now = Date.now()): void {
+  for (const [id, cap] of caps) if (!held(id) && now - cap.since > CAP_OPENING_GRACE_MS) caps.delete(id);
 }
 export function setCapObserver(id: string, onSpend: () => void): void { const cap = caps.get(id); if (cap) cap.onSpend = onSpend; }
 /** The table service supplies its normal stop path without a dependency from metering to the service. */

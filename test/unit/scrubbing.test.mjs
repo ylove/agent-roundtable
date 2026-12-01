@@ -223,3 +223,19 @@ test("scrubbing stays linear on long dotted and hyphenated runs, and URL credent
   assert.equal(scrub("https://user:hunter2pass@example.com/x"), "https://[redacted:url_credentials]@example.com/x");
   assert.equal(scrub("git+ssh://bob:s3cretpw@host/repo"), "git+ssh://[redacted:url_credentials]@host/repo");
 });
+
+test("private-key header scrubbing scales linearly for plain and escaped newlines", async () => {
+  const { scrub } = await import("../../dist/security/secrets.js");
+  for (const line of ["-----BEGIN PRIVATE KEY-----\n", "-----BEGIN PRIVATE KEY-----\\n"]) {
+    const measure = n => {
+      const input = line.repeat(n), start = performance.now();
+      const output = scrub(input), elapsed = performance.now() - start;
+      assert.doesNotMatch(output, /BEGIN PRIVATE KEY/);
+      return elapsed;
+    };
+    measure(1000);
+    const small = measure(4000), large = measure(8000);
+    assert.ok(large < small * 3 + 20, `${small} ms -> ${large} ms`);
+    assert.ok(large < 300, `${large} ms`);
+  }
+});

@@ -366,7 +366,8 @@ export interface Escalation {
 export type PostmortemCategory = "prompt_misread" | "project_misread" | "contract_ambiguity" | "implementation" | "test_gap" | "process";
 export type PostmortemFixStatus = "pending" | "fixed" | "abandoned";
 export type PostmortemFormat = "collaborate" | "waffle-house";
-export type PostmortemArtifactKind = "fix" | "rule" | "persona_addendum" | "agent_rule" | "contract_rule" | "memory" | "dissent_score";
+/** `flag` is made by the engine at conclusion for a misread finding; it cannot be proposed. */
+export type PostmortemArtifactKind = "fix" | "rule" | "persona_addendum" | "agent_rule" | "contract_rule" | "memory" | "dissent_score" | "flag";
 
 export interface PostmortemFinding {
   id: string;

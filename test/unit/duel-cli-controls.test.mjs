@@ -110,7 +110,7 @@ test('CLI resume reads saved options and skips persona/provider preparation',asy
 
 test('CLI validates --out before calls and exports the chosen files before holding the room',async t=>{
   env(t);const root=mkdtempSync(join(tmpdir(),'duel-cli-out-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
-  const chosen=saveChosenArtifact('duel-cli-export','A',1,[{path:'src/main.txt',content:'kept winner'}]);
+  const chosen=saveChosenArtifact(id,'A',1,[{path:'src/main.txt',content:'kept winner'}]);
   const {state,modules}=fixture(async()=>{setImmediate(()=>{assert.equal(readFileSync(join(root,'out','src/main.txt'),'utf8'),'kept winner');process.emit('SIGINT');});return{...result,chosen};});
   const error=sink();assert.equal(await runTableCli('duel',[...roster,'--out',join(root,'out')],{modules,error,output:sink()}),0,error.read());
   assert.equal(state.closed,1);

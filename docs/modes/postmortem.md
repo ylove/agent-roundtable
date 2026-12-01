@@ -18,7 +18,7 @@ A draft belongs to one scope: a heads-down run (`execution_id`) or a piece of at
 
 | Category | Meaning |
 | --- | --- |
-| `prompt_misread`, `project_misread`, `contract_ambiguity` | Something was misread: **flagged**, so the next plan is warned. |
+| `prompt_misread`, `project_misread`, `contract_ambiguity` | Something was misread: **flagged**. Once a person signs the flag off, later contracts and plans are warned. |
 | `implementation`, `test_gap`, `process` | The work, the tests or the way of working fell short. |
 
 Evidence is refs only (a `sha256:` blob ref, an event id, a commit sha or a repository path); the server never copies command output into a finding.
@@ -60,7 +60,7 @@ The orchestrator then closes the meeting with `hold_postmortem(action: "conclude
 
 ## Signing off persisted lessons
 
-Persisted lessons need a person's sign-off. This covers `rule`, `agent_rule`, `contract_rule`, `persona_addendum` and `memory`. In `any` mode, supply `orchestrator` (the human-supplied identity, non-blank after scrubbing and at most 200 characters) and an explicit `accept` list when concluding. For an execution, the identity must equal the frozen contract's `scope.orchestrator`; at the table, any non-blank identity is accepted and recorded. `fix` and `dissent_score` keep their existing checks.
+Persisted lessons need a person's sign-off. This covers `rule`, `agent_rule`, `contract_rule`, `persona_addendum` and `memory`, and each **flag**: concluding turns every flagged finding into a `flag` artifact with its own id (after the proposed ones) and hash, made by the engine rather than proposed, and pending like the others. A flag is signed off the same way as the other persisted kinds, and is never listed under `not_accepted`. In `any` mode, supply `orchestrator` (the human-supplied identity, non-blank after scrubbing and at most 200 characters) and an explicit `accept` list when concluding. For an execution, the identity must equal the frozen contract's `scope.orchestrator`; at the table, any non-blank identity is accepted and recorded. `fix` and `dissent_score` keep their existing checks.
 
 Set `ROUNDTABLE_LESSON_SIGNOFF=human` to limit sign-off to the CLI and the dashboard form. This stops sign-off through MCP tool calls, including prompt-injected ones. Concluding a meeting leaves persisted artifacts pending even if an identity is supplied. Pending lists and records remain available. The default is `any`, which keeps the existing behavior. Values are trimmed and case-insensitive; unset or empty means `any`. Any other value uses `human` and writes one warning to stderr per process.
 
@@ -113,7 +113,7 @@ The project must still have postmortem mode on. Rejected or omitted artifacts do
 
 ## Reading lessons back
 
-`lessons.json` holds every signed-off (or legacy) rule, agent rule and contract rule and every flag, newest first; a lesson that restates an active one supersedes it (the old one stays with `superseded_by`). They are read whether or not the mode is on now:
+`lessons.json` holds every signed-off (or legacy) rule, agent rule, contract rule and flag, newest first (a flag written by an older version without a sign-off is a legacy lesson); a lesson that restates an active one supersedes it (the old one stays with `superseded_by`). They are read whether or not the mode is on now:
 
 - `propose_contract` adds a `postmortem_lessons` section to its result and each active contract rule as a `decisions` entry (`by: "postmortem:<pm>"`), and each flag as a warning ("Earlier work misread X; state it explicitly"). It never refuses a proposal for them.
 - `start_ultraplan` takes `repo_dir` and appends a bounded "Lessons from past postmortems" section to the agents' context, flags first.

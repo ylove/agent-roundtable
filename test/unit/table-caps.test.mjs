@@ -3,11 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { json, stubFetch } from './helpers.mjs';
 import { runDuel } from '../../dist/table/duel.js';
 import { checkpointPath, validateCheckpoint } from '../../dist/table/checkpoint.js';
 import { liveDuels, persistedLiveDuels, registerDuel, unregisterDuel } from '../../dist/table/live-duels.js';
-import { setSessionCap, sessionCapView, recordSessionSpend, clearSessionCap, sessionSpend, stopCappedSession } from '../../dist/usage/session-caps.js';
+import { setSessionCap, sessionCapView, recordSessionSpend, clearSessionCap, sessionSpend, stopCappedSession, sweepSessionCaps, CAP_OPENING_GRACE_MS } from '../../dist/usage/session-caps.js';
 import { liveSessionLimit } from '../../dist/usage/live-limit.js';
 import { lineFor, metered, sessionSignal, stoppedSessions } from '../../dist/usage/session-scope.js';
 import { reportUsage, withUsageSink } from '../../dist/providers/usage.js';
@@ -16,7 +19,7 @@ import { startMeeting, meetings, continueMeeting, endMeeting } from '../../dist/
 import { startCollaboration, collaborations, endCollaboration } from '../../dist/sessions/collaborations.js';
 import { startLocalMeeting } from '../../dist/sessions/local-meetings.js';
 import { startUltraplan } from '../../dist/sessions/ultraplan.js';
-import { liveSessions } from '../../dist/usage/table-service.js';
+import { liveSessions, startTableService } from '../../dist/usage/table-service.js';
 import { collectUsage } from '../../dist/usage/model.js';
 import { runCastingCall } from '../../dist/casting/casting.js';
 import { createTerminalObserver } from '../../dist/table/terminal.js';
@@ -345,4 +348,68 @@ test('a partly priced model is topped up with the routing estimate for its unpri
   } finally {
     if (before === undefined) delete process.env.ROUNDTABLE_PRICING_FILE; else process.env.ROUNDTABLE_PRICING_FILE = before;
   }
+});
+
+// The table service sweeps every second (its stop poll beats). Caps belong to every live session it
+// lists, not only to the autonomous runs the live-session limit counts.
+function fastService(t) {
+  const svc = startTableService({ home: mkdtempSync(join(tmpdir(), 'rt-caps-')), beatMs: 10, pollMs: 10 });
+  t.after(() => svc.close());
+  return svc;
+}
+const ticks = () => new Promise(res => setTimeout(res, 80));
+
+test('caps of meetings, collaborations and ultraplans survive the table service sweeps', async t => {
+  provider(t);
+  const meeting = await start(1);
+  const collab = await startCollaboration([sample, plain], 'agenda', { provider: 'openai_compatible', model: 'unknown-cap-model', baseUrl: base, maxUsd: 1 });
+  const plan = await startUltraplan([sample], 'a plan', { provider: 'openai_compatible', model: 'unknown-cap-model', baseUrl: base, maxUsd: 1 });
+  t.after(async () => {
+    await endMeeting(meeting.meetingId).catch(() => {});
+    await endCollaboration(collab.collaborationId).catch(() => {});
+  });
+  fastService(t);
+  await ticks();
+  for (const id of [meeting.meetingId, collab.collaborationId, plan.ultraplanId]) {
+    assert.equal(sessionCapView(id)?.maxUsd, 1, `cap kept for ${id}`);
+  }
+});
+
+test('a meeting still stops at its cap after the table service has swept', async t => {
+  const calls = provider(t), r = await start(0.004);
+  fastService(t);
+  await ticks();
+  for (let i = 0; i < 4 && meetings.has(r.meetingId); i++) await continueMeeting(r.meetingId, 'one more').catch(() => {});
+  await stopCappedSession(r.meetingId);
+  assert.equal(meetings.has(r.meetingId), false);
+  assert.equal(stoppedSessions.get(r.meetingId).by, 'spend cap');
+  assert.equal(calls.length, 2);
+});
+
+test('a cap is kept while its provider call is in flight across sweeps', async t => {
+  let release;
+  const gate = new Promise(res => { release = res; });
+  let hold = false;
+  const calls = provider(t, async () => { if (hold) await gate; });
+  const r = await start(0.004);
+  fastService(t);
+  hold = true;
+  const pending = continueMeeting(r.meetingId, 'slow turn').catch(() => {});
+  await ticks();
+  assert.equal(sessionCapView(r.meetingId)?.maxUsd, 0.004);
+  release();
+  await pending;
+  await stopCappedSession(r.meetingId);
+  assert.equal(stoppedSessions.get(r.meetingId).by, 'spend cap');
+  assert.equal(calls.length, 2);
+});
+
+test('the sweep keeps an opening cap for its grace period and then drops a cap nobody holds', () => {
+  setSessionCap('cap-sweep-opening', 1);
+  sweepSessionCaps(() => false);
+  assert.equal(sessionCapView('cap-sweep-opening')?.maxUsd, 1);
+  sweepSessionCaps(id => id === 'cap-sweep-opening', Date.now() + CAP_OPENING_GRACE_MS + 1000);
+  assert.equal(sessionCapView('cap-sweep-opening')?.maxUsd, 1);
+  sweepSessionCaps(() => false, Date.now() + CAP_OPENING_GRACE_MS + 1000);
+  assert.equal(sessionCapView('cap-sweep-opening'), undefined);
 });

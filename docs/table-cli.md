@@ -79,6 +79,7 @@ For MCP parity, `start_collaboration` accepts a `seats` object keyed by the exac
 | `--resume <duel-id>` | Continue a checkpoint; no topic or duel options, replay or dry-run; display flags and `--out` are allowed |
 | `--out <dir>` | Export the chosen artifact into an absent or empty real directory; refuse symlinks and overwrites |
 | `--layout` | Terminal layout: `auto` (default), `split` or `stack` |
+| `--panel` | The live [observability panel](observability.md#in-the-terminal) below the transcript: `auto` (default; on a terminal, outside CI, without `--json`), `on` (also a summary when the output is not a terminal) or `off`. Also for `cast` and with `--resume` |
 | `--duel` | Debate, waffle or meeting only: a saved duel id (`duel-<id>`) to focus the session on; the topic may then be omitted |
 | `--no-duel-source` | With `--duel`: leave artifact file contents out of the brief to save tokens (titles, file names, verdicts, tally and dissents stay) |
 | `--agents` | Debate, waffle or meeting participants, in speaking order |

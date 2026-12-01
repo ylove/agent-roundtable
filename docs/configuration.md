@@ -136,7 +136,9 @@ These settings complete the table above. `SANDBOX_ENV` is re-exported by `src/sa
 
 Explicit sandbox flags are opt-ins to reduced isolation, not provider choices. A contract's structured install step separately supplies allowed HTTPS hosts; it does not inherit the host's network credentials. See [budgets and sandbox](heads-down.md#budgets-and-sandbox).
 
-Pricing file example (numbers here illustrate the schema, not current prices):
+## Model pricing
+
+The [observability panel](observability.md), spend caps and budgets price tokens from these layers. Pricing file example (numbers here illustrate the schema, not current prices):
 
 ```json
 {

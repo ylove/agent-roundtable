@@ -143,6 +143,7 @@ No arguments starts the orchestrator MCP server. The binary has **15 subcommands
 - [Distribution](docs/distribution.md): Docker, Claude Code plugin, MCP registry and the owner release checklist
 - [Mode guides](docs/modes/meetings.md): [collaborations](docs/modes/collaborations.md), [ultraplan](docs/modes/ultraplan.md), [agent workshops](docs/modes/agent-workshops.md), [prototypes](docs/modes/prototype-mode.md), [public sessions](docs/modes/public-sessions.md), [postmortems](docs/modes/postmortem.md)
 - [Heads-down user guide](docs/heads-down.md) and [design specification](docs/design/heads-down.md); [postmortem design specification](docs/design/postmortem.md)
+- [Observability panel](docs/observability.md): live cost per currency, tokens, context, quota and run time, in Claude Code, the terminal and the web UIs
 - [Usage visibility](docs/usage.md): the status line, the usage report, the dashboard Usage page and stopping an agent
 - [Dissents and tripwires](docs/dissents.md)
 - [At the table from the terminal](docs/table-cli.md): `duel`, `debate`, `waffle`, `meeting`, per-seat models and replay

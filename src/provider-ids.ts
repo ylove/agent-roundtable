@@ -5,7 +5,8 @@ export type LLMProvider =
   | "together"
   | "replicate"
   | "ollama"
-  | "openai_compatible";
+  | "openai_compatible"
+  | "subq";
 export const PROVIDER_IDS: LLMProvider[] = [
   "anthropic",
   "openai",
@@ -13,4 +14,5 @@ export const PROVIDER_IDS: LLMProvider[] = [
   "replicate",
   "ollama",
   "openai_compatible",
+  "subq",
 ];

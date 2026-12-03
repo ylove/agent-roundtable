@@ -178,7 +178,7 @@ export const deliberationTools: ToolDefinition[] = [
           enum: ["auto", ...PROVIDER_IDS],
           "x-advisory-enum": true,
           description:
-            "LLM provider. Omit or use auto for provider judgment (the router picks a healthy provider per seat and reports why in a routing block); otherwise the chosen provider is used as given. Options: auto; anthropic; openai; together (Together AI — any Together model id, e.g. zai-org/GLM-5.3 or Qwen/...); replicate (owner/name, owner/name:version, or https://replicate.com/owner/name); ollama (local, only when reachable); openai_compatible (any /v1/chat/completions server — set OPENAI_COMPATIBLE_BASE_URL or pass base_url).",
+            "LLM provider. Omit or use auto for provider judgment (the router picks a healthy provider per seat and reports why in a routing block); otherwise the chosen provider is used as given. Options: auto; anthropic; openai; together (Together AI — any Together model id, e.g. zai-org/GLM-5.3 or Qwen/...); replicate (owner/name, owner/name:version, or https://replicate.com/owner/name); ollama (local, only when reachable); openai_compatible (any /v1/chat/completions server — set OPENAI_COMPATIBLE_BASE_URL or pass base_url); subq (SubQ Savant, subq-savant-1.4 — set SUBQ_API_KEY).",
         },
         model: {
           type: "string",
@@ -341,7 +341,7 @@ export const deliberationTools: ToolDefinition[] = [
     modes: ORCHESTRATOR_ONLY,
     annotations: { title: "Chat completion", readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description:
-      "Call an LLM for text completion. Providers: anthropic (claude-opus-5-5 / claude-sonnet-5-5), openai (gpt-5.6-luna), together (Together AI), replicate (any Replicate text model), ollama (local, optional), openai_compatible (any /v1/chat/completions server).",
+      "Call an LLM for text completion. Providers: anthropic (claude-opus-5-5 / claude-sonnet-5-5), openai (gpt-5.6-luna), together (Together AI), replicate (any Replicate text model), ollama (local, optional), openai_compatible (any /v1/chat/completions server), subq (SubQ Savant, subq-savant-1.4).",
     inputSchema: {
       type: "object",
       properties: {
@@ -365,7 +365,7 @@ export const deliberationTools: ToolDefinition[] = [
           enum: PROVIDER_IDS,
           "x-advisory-enum": true,
           description:
-            "LLM provider to use. Default: openai. Options: anthropic; openai; together (Together AI — any Together model id, e.g. zai-org/GLM-5.3 or Qwen/...); replicate (owner/name, owner/name:version, or https://replicate.com/owner/name); ollama (local, only when reachable); openai_compatible (any /v1/chat/completions server — set OPENAI_COMPATIBLE_BASE_URL or pass base_url).",
+            "LLM provider to use. Default: openai. Options: anthropic; openai; together (Together AI — any Together model id, e.g. zai-org/GLM-5.3 or Qwen/...); replicate (owner/name, owner/name:version, or https://replicate.com/owner/name); ollama (local, only when reachable); openai_compatible (any /v1/chat/completions server — set OPENAI_COMPATIBLE_BASE_URL or pass base_url); subq (SubQ Savant, subq-savant-1.4 — set SUBQ_API_KEY).",
         },
         model: {
           type: "string",
@@ -381,7 +381,7 @@ export const deliberationTools: ToolDefinition[] = [
           type: "number",
           minimum: 0,
           maximum: 2,
-          description: "Sampling temperature (0-2). Ignored for anthropic (current Claude models reject it); some OpenAI reasoning models reject it too. Replicate: sent only when the model's schema declares it.",
+          description: "Sampling temperature (0-2). Ignored for anthropic (current Claude models reject it) and subq (Savant samples only at 1); some OpenAI reasoning models reject it too. Replicate: sent only when the model's schema declares it.",
         },
         base_url: {
           type: "string",
@@ -477,7 +477,7 @@ export const deliberationTools: ToolDefinition[] = [
           enum: ["auto", ...PROVIDER_IDS],
           "x-advisory-enum": true,
           description:
-            "LLM provider. Omit or use auto for provider judgment (the router picks a healthy provider per seat and reports why in a routing block); otherwise the chosen provider is used as given. Options: auto; anthropic; openai; together (Together AI — any Together model id, e.g. zai-org/GLM-5.3 or Qwen/...); replicate (owner/name, owner/name:version, or https://replicate.com/owner/name); ollama (local, only when reachable); openai_compatible (any /v1/chat/completions server — set OPENAI_COMPATIBLE_BASE_URL or pass base_url).",
+            "LLM provider. Omit or use auto for provider judgment (the router picks a healthy provider per seat and reports why in a routing block); otherwise the chosen provider is used as given. Options: auto; anthropic; openai; together (Together AI — any Together model id, e.g. zai-org/GLM-5.3 or Qwen/...); replicate (owner/name, owner/name:version, or https://replicate.com/owner/name); ollama (local, only when reachable); openai_compatible (any /v1/chat/completions server — set OPENAI_COMPATIBLE_BASE_URL or pass base_url); subq (SubQ Savant, subq-savant-1.4 — set SUBQ_API_KEY).",
         },
         model: {
           type: "string",
@@ -1174,6 +1174,7 @@ export async function handleDeliberationTool(name: string, args: ToolArgs, ctx?:
         openai_api_key: keyStatus("OPENAI_API_KEY"),
         together_api_key: keyStatus("TOGETHER_API_KEY"),
         replicate_api_token: keyStatus("REPLICATE_API_TOKEN"),
+        subq_api_key: keyStatus("SUBQ_API_KEY"),
         openai_compatible: {
           base_url: process.env.OPENAI_COMPATIBLE_BASE_URL ? describeUrl(process.env.OPENAI_COMPATIBLE_BASE_URL) : "NOT SET",
           api_key: keyStatus("OPENAI_COMPATIBLE_API_KEY"),
@@ -1215,7 +1216,7 @@ export async function handleDeliberationTool(name: string, args: ToolArgs, ctx?:
         active_collaborations: collaborations.size,
         active_ultraplans: ultraplans.size,
         env_keys: Object.keys(process.env).filter(k =>
-          k.includes('ANTHROPIC') || k.includes('OPENAI') || k.includes('TOGETHER') || k.includes('REPLICATE') || k.includes('OLLAMA') || k.includes('ROUNDTABLE')
+          k.includes('ANTHROPIC') || k.includes('OPENAI') || k.includes('TOGETHER') || k.includes('REPLICATE') || k.includes('SUBQ') || k.includes('OLLAMA') || k.includes('ROUNDTABLE')
         ),
       };
 

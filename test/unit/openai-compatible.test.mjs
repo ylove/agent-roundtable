@@ -4,10 +4,12 @@ import { json, stubFetch } from "./helpers.mjs";
 
 process.env.OPENAI_API_KEY = "sk-test-openai";
 process.env.TOGETHER_API_KEY = "sk-test-together";
+process.env.SUBQ_API_KEY = "sk-test-subq";
+delete process.env.ROUNDTABLE_SUBQ_REASONING_EFFORT;
 delete process.env.OPENAI_COMPATIBLE_BASE_URL;
 delete process.env.OPENAI_COMPATIBLE_API_KEY;
 
-const { callOpenAI, callTogether, callOpenAICompatible, parseChatCompletions } = await import(
+const { callOpenAI, callTogether, callOpenAICompatible, callSubQ, parseChatCompletions } = await import(
   "../../dist/providers/openai-compatible.js"
 );
 
@@ -54,6 +56,46 @@ describe("callTogether", () => {
   test("API errors are labelled Together", async (t) => {
     stubFetch(t, () => json(401, { error: { message: "bad key" } }));
     await assert.rejects(callTogether(messages, opts()), /Together API error \(401\): bad key/);
+  });
+});
+
+describe("callSubQ", () => {
+  test("posts to api.subq.ai with max_tokens raised to the reasoning floor and no temperature", async (t) => {
+    const calls = stubFetch(t, () => ok());
+    const r = await callSubQ(messages, opts({ model: "subq-savant-1.4", maxTokens: 64, temperature: 0.3 }));
+    assert.equal(calls[0].url, "https://api.subq.ai/v1/chat/completions");
+    assert.equal(calls[0].init.headers.Authorization, "Bearer sk-test-subq");
+    // Savant rejects any temperature but 1, and spends max_tokens on reasoning before the answer.
+    assert.deepEqual(calls[0].body, { model: "subq-savant-1.4", messages, max_tokens: 16_384 });
+    assert.equal(r.provider, "subq");
+  });
+
+  test("keeps a larger max_tokens and sends a configured reasoning_effort", async (t) => {
+    const calls = stubFetch(t, () => ok());
+    t.after(() => { delete process.env.ROUNDTABLE_SUBQ_REASONING_EFFORT; });
+    process.env.ROUNDTABLE_SUBQ_REASONING_EFFORT = " Low ";
+    await callSubQ(messages, opts({ maxTokens: 20_000 }));
+    assert.deepEqual(calls[0].body, { reasoning_effort: "low", model: "m", messages, max_tokens: 20_000 });
+  });
+
+  test("rejects an unsupported reasoning_effort before any request", async (t) => {
+    const calls = stubFetch(t, () => ok());
+    t.after(() => { delete process.env.ROUNDTABLE_SUBQ_REASONING_EFFORT; });
+    process.env.ROUNDTABLE_SUBQ_REASONING_EFFORT = "none";
+    await assert.rejects(callSubQ(messages, opts()), /ROUNDTABLE_SUBQ_REASONING_EFFORT must be low, high or max/);
+    assert.equal(calls.length, 0);
+  });
+
+  test("returns the answer, not the separate reasoning field", async (t) => {
+    stubFetch(t, () => json(200, { choices: [{ message: { content: "4", reasoning: "2+2 is 4" }, finish_reason: "stop" }], model: "subq-savant-1.4", usage: { prompt_tokens: 10, completion_tokens: 30, completion_tokens_details: { reasoning_tokens: 29 } } }));
+    const r = await callSubQ(messages, opts());
+    assert.equal(r.content, "4");
+    assert.deepEqual(r.usage, { inputTokens: 10, outputTokens: 30, reasoningTokens: 29 });
+  });
+
+  test("API errors are labelled SubQ", async (t) => {
+    stubFetch(t, () => json(402, { error: { message: "insufficient credits", code: "insufficient_credits" } }));
+    await assert.rejects(callSubQ(messages, opts()), /SubQ API error \(402\): insufficient credits/);
   });
 });
 

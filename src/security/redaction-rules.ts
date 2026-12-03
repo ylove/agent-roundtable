@@ -101,7 +101,7 @@ function redactVendorTokens(rep: Replace): void {
   rep(/(?<![A-Za-z0-9])ya29\.[A-Za-z0-9._-]{20,}/g, "api_key");
   // Unprefixed credentials use explicit assignment names; ordinary hashes stay visible.
   rep(/\b((?:aws_secret_access_key|awsSecretAccessKey)["']?\s*[:=]\s*["']?)[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])/gi, "api_key", (_m, p) => p + mark("api_key"));
-  rep(/\b((?:together[_-]?(?:api[_-]?)?key|mistral[_-]?(?:api[_-]?)?key|hmac[_-]?secret)["']?\s*[:=]\s*["']?)[A-Za-z0-9_-]{32,128}(?![A-Za-z0-9_-])/gi, "api_key", (_m, p) => p + mark("api_key"));
+  rep(/\b((?:together[_-]?(?:api[_-]?)?key|mistral[_-]?(?:api[_-]?)?key|subq[_-]?(?:api[_-]?)?key|hmac[_-]?secret)["']?\s*[:=]\s*["']?)[A-Za-z0-9_-]{32,128}(?![A-Za-z0-9_-])/gi, "api_key", (_m, p) => p + mark("api_key"));
   rep(/(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}/g, "api_key");
   rep(/(?<![A-Za-z0-9])(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/g, "api_key");
   rep(/(?<![A-Za-z0-9])npm_[A-Za-z0-9]{36}/g, "api_key");

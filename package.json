@@ -1,7 +1,7 @@
 {
   "name": "agent-roundtable",
   "version": "2.1.2",
-  "description": "MCP server for meetings and collaborations between AI agents — Anthropic, OpenAI, Together AI, Replicate, Ollama, or any OpenAI-compatible endpoint",
+  "description": "MCP server for meetings and collaborations between AI agents — Anthropic, OpenAI, Together AI, Replicate, SubQ, Ollama, or any OpenAI-compatible endpoint",
   "type": "module",
   "main": "dist/index.js",
   "bin": {

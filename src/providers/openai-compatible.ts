@@ -1,4 +1,4 @@
-// --- OpenAI-compatible chat completions (OpenAI, Together AI, any /v1/chat/completions server) ---
+// --- OpenAI-compatible chat completions (OpenAI, Together AI, SubQ, any /v1/chat/completions server) ---
 import { attachReportedUsd } from "./usage.js";
 import type { LLMCompletionResult, ProviderCall } from "./shared.js";
 import { assertNonEmpty, assertNotRedirect, parseBillableReply, readProviderJson, stripThinkTags } from "./shared.js";
@@ -89,6 +89,15 @@ export interface OpenAICompatibleSpec {
    * another origin than the configured one is checked by the URL guard and never receives the key.
    */
   allowBaseUrlOverride?: boolean;
+  /** Never send temperature: for servers that reject any value but their fixed one (SubQ samples only at 1). */
+  omitTemperature?: boolean;
+  /**
+   * Lowest token limit sent. For servers that count reasoning inside the limit and cannot turn reasoning off:
+   * a small limit (a 64-token preflight) is spent on reasoning and returns no answer. Billing is per token used.
+   */
+  minTokens?: number;
+  /** Extra top-level request fields, read at call time (SubQ's reasoning_effort). Never overrides a field set here. */
+  extraBody?: () => Record<string, unknown>;
 }
 
 function originOf(raw: string | undefined): string | null {
@@ -153,14 +162,15 @@ export function createOpenAICompatibleCall(spec: OpenAICompatibleSpec): Provider
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
     const body = JSON.stringify({
+      ...spec.extraBody?.(),
       model: o.model,
       messages: o.toolRound ? [...messages, ...o.toolRound.turns] : messages, // system messages are accepted inline by every OpenAI-compatible server
       ...(o.toolRound && {
         tools: o.toolRound.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
         ...(o.toolRound.forbid && { tool_choice: "none" }),
       }),
-      [spec.tokenParam]: o.maxTokens,
-      ...(o.temperature !== undefined && { temperature: o.temperature }),
+      [spec.tokenParam]: Math.max(o.maxTokens, spec.minTokens ?? 0),
+      ...(o.temperature !== undefined && !spec.omitTemperature && { temperature: o.temperature }),
     });
     return withRetry(async () => {
       const dispatcher = guardOverride ? await guardedDispatcher(url, { label: "base_url" }) : undefined;
@@ -201,4 +211,29 @@ export const callOpenAICompatible: ProviderCall = createOpenAICompatibleCall({
   baseUrl: () => process.env.OPENAI_COMPATIBLE_BASE_URL,
   apiKey: () => process.env.OPENAI_COMPATIBLE_API_KEY || undefined,
   allowBaseUrlOverride: true,
+});
+
+/** SubQ's documented reasoning levels; reasoning cannot be turned off ("none" is rejected). */
+const SUBQ_REASONING_EFFORTS = new Set(["low", "high", "max"]);
+
+/**
+ * SubQ (Savant) speaks OpenAI chat completions at api.subq.ai. Temperature is fixed at 1 (other values
+ * are rejected), so it is never sent; max_tokens covers reasoning and answer together. Reasoning comes
+ * back in message.reasoning, apart from content, so the reply text is the answer alone.
+ */
+export const callSubQ: ProviderCall = createOpenAICompatibleCall({
+  provider: "subq",
+  label: "SubQ",
+  tokenParam: "max_tokens",
+  baseUrl: "https://api.subq.ai/v1",
+  apiKey: () => requireEnv("SUBQ_API_KEY", "the subq provider (SubQ Savant)"),
+  omitTemperature: true,
+  // SubQ recommends a budget above 16k: reasoning (always on) and the answer share it.
+  minTokens: 16_384,
+  extraBody: () => {
+    const effort = process.env.ROUNDTABLE_SUBQ_REASONING_EFFORT?.trim().toLowerCase();
+    if (!effort) return {};
+    if (!SUBQ_REASONING_EFFORTS.has(effort)) throw new Error("ROUNDTABLE_SUBQ_REASONING_EFFORT must be low, high or max");
+    return { reasoning_effort: effort };
+  },
 });

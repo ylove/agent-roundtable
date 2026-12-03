@@ -125,6 +125,19 @@ test("default and custom criteria appear in the judge prompt; the strict format 
 test("web: external URLs are still rejected, namespace URIs and script-free pages are fine", async t => {
   const external = await run(t, {}, { build: team => artifacts.web(team).replace("<h1>", '<img src="https://invalid.example/x.png"><h1>') });
   assert.ok(external.events.filter(e => e.type === "prototype").every(e => !e.ok && /external URLs/.test(e.error)));
+  // The rejection names the offending markup, so the retry can remove it.
+  assert.ok(external.events.filter(e => e.type === "prototype").every(e => e.error.includes('Remove: <img src="https://invalid.example/x.png">')), JSON.stringify(external.events.find(e => e.type === "prototype")?.error));
+  const fonts = await run(t, {}, { build: team => artifacts.web(team).replace("<h1>", '<link\n  rel="stylesheet" href="https://fonts.example/css"><h1>') });
+  assert.ok(fonts.events.filter(e => e.type === "prototype").every(e => !e.ok && e.error.includes('Remove: <link rel="stylesheet" href="https://fonts.example/css">')));
+  const call = await run(t, {}, { build: team => artifacts.web(team).replace("<h1>", "<script>const r = fetch('/data.json');</script><h1>") });
+  assert.ok(call.events.filter(e => e.type === "prototype").every(e => !e.ok && /Remove: .*fetch\(/.test(e.error)));
+  // An inline data: icon is allowed; any other icon or link source, or a quoted ">" hiding one, is not.
+  const icon = await run(t, {}, { build: team => artifacts.web(team).replace("<h1>", `<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"><h1>`) });
+  assert.ok(icon.events.filter(e => e.type === "prototype").every(e => e.ok), JSON.stringify(icon.events.find(e => e.type === "prototype")?.error));
+  for (const tag of ['<link rel="icon" href="https://cdn.example/i.png">', '<link rel="stylesheet" href="data:text/css,body{}">', '<link rel="icon" href="data:," title=">" href="https://cdn.example/x">']) {
+    const bad = await run(t, {}, { build: team => artifacts.web(team).replace("<h1>", `${tag}<h1>`) });
+    assert.ok(bad.events.filter(e => e.type === "prototype").every(e => !e.ok && /external URLs/.test(e.error)), tag);
+  }
   const ok = await run(t, {}, { build: team => artifacts.web(team).replace("<h1>", '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"></svg><h1>') });
   assert.ok(ok.events.filter(e => e.type === "prototype").every(e => e.ok));
   const wrongKind = await run(t, { kind: "code" }, { build: team => artifacts.text(team) });

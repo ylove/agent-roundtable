@@ -91,6 +91,14 @@ export { MAX_JUDGES, MAX_TEAM_SIZE, validateDuelOptions } from "./duel-options.j
 const WEB_EXTERNAL = /\b(?:src|href|action|poster|formaction)\s*=\s*["']?\s*(?:https?:|\/\/)|\burl\s*\(\s*["']?\s*(?:https?:|\/\/)|@import\b|<\s*(?:iframe|object|embed|link|base)\b|<script\b[^>]*\bsrc\s*=/i;
 const WEB_CALLS = /\b(?:fetch|importScripts|WebSocket|EventSource|Worker|SharedWorker|XMLHttpRequest|sendBeacon)\s*\(|\bnew\s+(?:WebSocket|EventSource|Worker|SharedWorker|XMLHttpRequest)\b|\bimport\s*(?:\(|["'{*])/;
 
+/** The rejected markup around a match, from its tag's start where near: one line, control characters dropped, at most 120 characters. */
+function offendingSnippet(source: string, index: number, length: number): string {
+  const tag = source.lastIndexOf("<", index);
+  const start = tag >= 0 && index - tag <= 80 ? tag : Math.max(0, index - 20);
+  const text = source.slice(start, index + length + 60).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]+/g, " ").replace(/\s+/g, " ").trim();
+  return text.length > 120 ? `${text.slice(0, 119)}…` : text;
+}
+
 export function validatedFiles(text: string, kind: DuelKind = "web"): { title: string; files: PrototypeFile[] } {
   const parsed = parsePrototypeBlock(text);
   if (!parsed.found) throw new ValidationError("Missing prototype block.");
@@ -108,9 +116,16 @@ export function validatedFiles(text: string, kind: DuelKind = "web"): { title: s
     // JavaScript is optional; whatever script is present must stay inline and offline.
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)];
     // Namespace identifiers are not network references.
-    const markup = html.replace(/https?:\/\/www\.w3\.org\/(?:2000\/svg|1998\/Math\/MathML|1999\/xhtml|1999\/xlink)/gi, "");
-    if (WEB_EXTERNAL.test(markup) || scripts.some(m => WEB_CALLS.test(m[2]))) {
-      throw new ValidationError("Use inline code only, without external URLs, imports, or embedded pages.");
+    const markup = html.replace(/https?:\/\/www\.w3\.org\/(?:2000\/svg|1998\/Math\/MathML|1999\/xhtml|1999\/xlink)/gi, "")
+      // An inline data: icon loads nothing, and the page's CSP allows data: images. Builders add one when a page check
+      // reports a failed request. Text past a quoted ">" stays and is checked as usual.
+      .replace(/<\s*link\b(?=[^>]*\brel\s*=\s*["']?[^"'>]*\bicon\b)(?=[^>]*\bhref\s*=\s*["']?\s*data:)[^>]*>/gi, "");
+    const external = WEB_EXTERNAL.exec(markup);
+    const call = external ? null : scripts.map(m => WEB_CALLS.exec(m[2])).find(m => m !== null) ?? null;
+    const found = external ?? call;
+    if (found) {
+      // Name what was found: a builder told only the rule tends to repeat the same tag on its retry.
+      throw new ValidationError(`Use inline code only, without external URLs, imports, or embedded pages. Remove: ${offendingSnippet(found.input, found.index, found[0].length)}`);
     }
   }
   return { title: prototype.title, files: prototype.files };

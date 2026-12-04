@@ -57,6 +57,7 @@ export const BUILTIN_PRICING: PricingTable = Object.freeze({
   "gpt-4.1": { input: 2.00, output: 8.00, cache_read: 0.50, cache_write: null },
   "deepseek-flash": { input: 0.3, output: 1.2, cache_read: 0.006, cache_write: null, context: 1000000 },
   "deepseek-v4-flash": { input: 0.3, output: 1.2, cache_read: 0.006, cache_write: null, context: 1000000 },
+  "subq-savant-1.4": { input: 0.10, output: 0.50, cache_read: 0.01, cache_write: null, context: 4000000 },
   "deepseek-v4-pro": { input: 1.32, output: 3.96, cache_read: 0.044, cache_write: null, context: 1000000 },
   "deepseek-ai/deepseek-r1": { input: 3.75, output: 10, cache_read: null, cache_write: null },
   // Defaults with no recorded published prices.
@@ -145,5 +146,9 @@ export const BUILTIN_PRICE_METADATA = {
   "deepseek-ai/deepseek-r1": {
     "as_of": "2026-12-01",
     "source": "https://replicate.com/pricing"
+  },
+  "subq-savant-1.4": {
+    "as_of": "2026-12-03",
+    "source": "https://subq.ai/"
   }
 } as const;

@@ -6,6 +6,7 @@
 | `OPENAI_API_KEY` | `openai` | — |
 | `TOGETHER_API_KEY` | `together` | — |
 | `REPLICATE_API_TOKEN` | `replicate` | — |
+| `SUBQ_API_KEY` | `subq` | — |
 | `OPENAI_COMPATIBLE_BASE_URL` | `openai_compatible` (unless `base_url` is passed) | — |
 | `OPENAI_COMPATIBLE_API_KEY` | optional | — |
 | `OPENAI_COMPATIBLE_MODEL` | `openai_compatible` | `default` |
@@ -24,6 +25,8 @@
 | `ROUNDTABLE_TOGETHER_MODEL` | default Together model | `zai-org/GLM-5.3` |
 | `ROUNDTABLE_REPLICATE_MODEL` | default Replicate model | `qwen/qwen3-235b-a22b-instruct-2507` |
 | `ROUNDTABLE_OLLAMA_MODEL` | default Ollama model | `qwen3:14b` |
+| `ROUNDTABLE_SUBQ_MODEL` | default SubQ model | `subq-savant-1.4` |
+| `ROUNDTABLE_SUBQ_REASONING_EFFORT` | SubQ `reasoning_effort`: `low`, `high` or `max` | unset (SubQ default, `high`) |
 | `ROUNDTABLE_MAX_TOKENS` | max output tokens (thinking tokens count) | `8192` |
 | `ROUNDTABLE_LLM_TIMEOUT_MS` | per-request timeout | `600000` |
 | `ROUNDTABLE_PUBLISHER` | public sessions: `ntfy` or `webhook` | `ntfy` |
@@ -87,9 +90,9 @@ The file also accepts [routing overrides](providers.md#provider-judgment) under 
 
 **Pointed env file.** These key names may be copied from it:
 
-- `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TOGETHER_API_KEY`, `REPLICATE_API_TOKEN`
+- `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TOGETHER_API_KEY`, `REPLICATE_API_TOKEN`, `SUBQ_API_KEY`, `ROUNDTABLE_SUBQ_REASONING_EFFORT`
 - `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_MODEL`
-- `ROUNDTABLE_ANTHROPIC_MODEL`, `ROUNDTABLE_OPENAI_MODEL`, `ROUNDTABLE_TOGETHER_MODEL`, `ROUNDTABLE_REPLICATE_MODEL`, `ROUNDTABLE_OLLAMA_MODEL`, `ROUNDTABLE_EXECUTION_MODEL`
+- `ROUNDTABLE_ANTHROPIC_MODEL`, `ROUNDTABLE_OPENAI_MODEL`, `ROUNDTABLE_TOGETHER_MODEL`, `ROUNDTABLE_REPLICATE_MODEL`, `ROUNDTABLE_OLLAMA_MODEL`, `ROUNDTABLE_SUBQ_MODEL`, `ROUNDTABLE_EXECUTION_MODEL`
 
 - `ROUNDTABLE_OLLAMA_DISCOVERY`
 

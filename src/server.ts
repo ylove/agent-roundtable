@@ -151,6 +151,7 @@ async function startOrchestrator(): Promise<void> {
   console.error(`  openai: OPENAI_API_KEY ${status("OPENAI_API_KEY")}`);
   console.error(`  together: TOGETHER_API_KEY ${status("TOGETHER_API_KEY")}`);
   console.error(`  replicate: REPLICATE_API_TOKEN ${status("REPLICATE_API_TOKEN")}`);
+  console.error(`  subq: SUBQ_API_KEY ${status("SUBQ_API_KEY")}`);
   // URLs as scheme://host[:port] only: a path or query may carry a token, userinfo a password.
   console.error(`  ollama: ${describeUrl(OLLAMA_URL)} (optional; checked on use)`);
   const compatibleBase = process.env.OPENAI_COMPATIBLE_BASE_URL;

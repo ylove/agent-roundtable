@@ -13,8 +13,8 @@ const messages = [{ role: "user", content: "hi" }];
 const schemaBody = { latest_version: { openapi_schema: { components: { schemas: { Input: { properties: { prompt: {} } } } } } } };
 
 describe("chatCompletion routing", () => {
-  test("exposes all six providers in order", () => {
-    assert.deepEqual(Object.keys(PROVIDERS), ["anthropic", "openai", "together", "replicate", "ollama", "openai_compatible"]);
+  test("exposes all seven providers in order", () => {
+    assert.deepEqual(Object.keys(PROVIDERS), ["anthropic", "openai", "together", "replicate", "ollama", "openai_compatible", "subq"]);
   });
 
   test("replicate with a never-finishing poll times out via ROUNDTABLE_LLM_TIMEOUT_MS", async (t) => {
@@ -60,7 +60,7 @@ describe("chatCompletion routing", () => {
   test("unknown provider lists the valid ids", async () => {
     await assert.rejects(
       chatCompletion(messages, { provider: "grok" }),
-      /^Error: Unknown provider "grok"\. Valid providers: anthropic, openai, together, replicate, ollama, openai_compatible$/
+      /^Error: Unknown provider "grok"\. Valid providers: anthropic, openai, together, replicate, ollama, openai_compatible, subq$/
     );
   });
 

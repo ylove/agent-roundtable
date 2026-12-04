@@ -51,7 +51,7 @@ export interface UserConfig {
   secrets?: Record<string, string>; connectors?: Record<string, ConnectorSpec>;
 }
 type Environment = Record<string, string | undefined>;
-const allowedKeys = new Set(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "REPLICATE_API_TOKEN", "ROUNDTABLE_OLLAMA_DISCOVERY", "ROUNDTABLE_PRICE_FETCH"]);
+const allowedKeys = new Set(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "REPLICATE_API_TOKEN", "SUBQ_API_KEY", "ROUNDTABLE_SUBQ_REASONING_EFFORT", "ROUNDTABLE_OLLAMA_DISCOVERY", "ROUNDTABLE_PRICE_FETCH"]);
 // The endpoint and its key travel together, and only when the launcher set neither.
 const endpointPair = ["OPENAI_COMPATIBLE_BASE_URL", "OPENAI_COMPATIBLE_API_KEY"];
 // Settings the package .env honours in addition to the pointed file's keys.
@@ -60,7 +60,7 @@ const packageKeys = new Set([
   "ROUNDTABLE_NTFY_URL", "ROUNDTABLE_PUBLIC_TOPIC_PREFIX", "ROUNDTABLE_PUBLISH_FLUSH_TIMEOUT_MS",
 ]);
 export function allowedEnvKey(key: string): boolean {
-  return allowedKeys.has(key) || key === "OPENAI_COMPATIBLE_API_KEY" || key === "OPENAI_COMPATIBLE_MODEL" || /^ROUNDTABLE_(?:ANTHROPIC|OPENAI|TOGETHER|REPLICATE|OLLAMA|EXECUTION)_MODEL$/.test(key);
+  return allowedKeys.has(key) || key === "OPENAI_COMPATIBLE_API_KEY" || key === "OPENAI_COMPATIBLE_MODEL" || /^ROUNDTABLE_(?:ANTHROPIC|OPENAI|TOGETHER|REPLICATE|OLLAMA|SUBQ|EXECUTION)_MODEL$/.test(key);
 }
 /** Keys the pointed env file may set: the secret-bearing set plus the documented endpoint. */
 function pointedEnvKey(key: string): boolean { return allowedEnvKey(key) || key === "OPENAI_COMPATIBLE_BASE_URL"; }

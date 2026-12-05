@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { json } from "./unit/helpers.mjs";
 
 const AUTO_TOOLS = ["start_meeting", "start_collaboration", "start_ultraplan", "start_duel", "casting_call"];
-const EXPECTED_PROVIDERS = ["anthropic", "openai", "together", "replicate", "ollama", "openai_compatible"];
+const EXPECTED_PROVIDERS = ["anthropic", "openai", "together", "replicate", "ollama", "openai_compatible", "subq"];
 const PROVIDER_TOOLS = ["start_meeting", "chat_completion", "start_collaboration", "start_ultraplan", "create_agent", "improve_agent", "propose_contract", "amend_contract", "resolve_escalation", "hold_postmortem"];
 const NEW_START_TOOLS = ["start_ultraplan", "create_agent", "improve_agent"];
 const root = mkdtempSync(join(tmpdir(), "roundtable-smoke-"));
@@ -383,7 +383,7 @@ try {
       const p = byName[name]?.inputSchema?.properties?.base_url;
       assert(p && p.type === "string" && /openai_compatible/.test(p.description), JSON.stringify(p));
     });
-    check(`${name}.provider description lists all six providers`, () => {
+    check(`${name}.provider description lists all seven providers`, () => {
       const d = byName[name]?.inputSchema?.properties?.provider?.description || "";
       for (const id of EXPECTED_PROVIDERS) assert(d.includes(id), `missing ${id} in: ${d}`);
     });
@@ -563,7 +563,7 @@ try {
     assert(/together_api_key/.test(debug.text) && /"reachable": false/.test(debug.text), debug.text.slice(0, 400)));
   check("debug_env reports replicate_api_token and openai_compatible", () =>
     assert(/"replicate_api_token"/.test(debug.text) && /"openai_compatible": \{/.test(debug.text) && /"base_url"/.test(debug.text), debug.text.slice(0, 600)));
-  check("debug_env default_models covers all six providers", () => {
+  check("debug_env default_models covers all seven providers", () => {
     const parsed = JSON.parse(debug.text);
     assert(JSON.stringify(Object.keys(parsed.default_models)) === JSON.stringify(EXPECTED_PROVIDERS), JSON.stringify(parsed.default_models));
   });

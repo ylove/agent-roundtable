@@ -9,6 +9,7 @@ export const HEALTH_TTL_MS = 10 * 60_000;
 export const TRANSIENT_HEALTH_TTL_MS = 60_000;
 export const PROVIDER_KEYS: Partial<Record<LLMProvider, string>> = {
   anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", together: "TOGETHER_API_KEY", replicate: "REPLICATE_API_TOKEN",
+  subq: "SUBQ_API_KEY",
 };
 export function availableProviders(env: NodeJS.ProcessEnv = process.env, ollama?: OllamaDiscovery): LLMProvider[] {
   return PROVIDER_IDS.filter(p => {

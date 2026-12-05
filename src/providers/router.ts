@@ -26,7 +26,7 @@ export interface RoutingInputs {
 export function routingModels(provider: LLMProvider, tier: RoutingTier, config: RoutingConfig = {}): { model: string; reasoning: boolean; maxOutputTokens: number } {
   const override = config[provider]?.[tier];
   const model = override?.model ?? (provider === "anthropic" && tier === "judge" ? "claude-haiku-5-5" : DEFAULT_MODELS[provider]);
-  return { model, reasoning: /glm|(?:^|\/)deepseek-r|^o[134](?:-|$)/i.test(model) || override?.reasoning === true,
+  return { model, reasoning: /glm|(?:^|\/)deepseek-r|^o[134](?:-|$)|^subq-savant/i.test(model) || override?.reasoning === true,
     maxOutputTokens: Math.min(PROVIDER_MAX_TOKENS[provider], override?.maxOutputTokens ?? Infinity) };
 }
 
@@ -76,7 +76,8 @@ function memoRoutingConfig(home: string): RoutingConfig {
 export function modelFitsProvider(provider: LLMProvider, model: string): boolean {
   if (/^(claude[-.\w]*|opus|sonnet|haiku)$/i.test(model)) return provider === "anthropic";
   if (/^(gpt-|chatgpt|o[134](-|$))/i.test(model)) return provider === "openai";
-  return provider !== "anthropic" && provider !== "openai";
+  if (/^subq-/i.test(model)) return provider === "subq";
+  return provider !== "anthropic" && provider !== "openai" && provider !== "subq";
 }
 
 function validateTokenBounds(inputs: RoutingInputs): void {

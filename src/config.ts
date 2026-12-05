@@ -81,6 +81,7 @@ export const DEFAULT_MODELS: Record<LLMProvider, string> = {
   replicate: process.env.ROUNDTABLE_REPLICATE_MODEL || "qwen/qwen3-235b-a22b-instruct-2507",
   ollama: process.env.ROUNDTABLE_OLLAMA_MODEL || "qwen3:14b",
   openai_compatible: process.env.OPENAI_COMPATIBLE_MODEL || "default",
+  subq: process.env.ROUNDTABLE_SUBQ_MODEL || "subq-savant-1.4",
 };
 
 export function requireEnv(name: string, purpose: string): string {

@@ -32,7 +32,7 @@ import {
   resolveAnthropicModel,
 } from "../config.js";
 import { callAnthropic } from "./anthropic.js";
-import { callOpenAI, callTogether, callOpenAICompatible } from "./openai-compatible.js";
+import { callOpenAI, callTogether, callOpenAICompatible, callSubQ } from "./openai-compatible.js";
 import { callReplicate } from "./replicate.js";
 import { callOllama, isOllamaAvailable } from "./ollama.js";
 import { activeAbortSignal, activeUsageSink, reportUsage, StoppedError, withProviderOutcome, reportProviderFailure, type ProviderOutcome } from "./usage.js";
@@ -57,6 +57,7 @@ export const PROVIDERS: Record<LLMProvider, ProviderCall> = {
   replicate: callReplicate,
   ollama: callOllama,
   openai_compatible: callOpenAICompatible,
+  subq: callSubQ,
 };
 
 export interface ChatCompletionOptions {
@@ -209,7 +210,7 @@ export async function callLLM(
 }
 
 /** Providers whose request shape here carries tools. Replicate speaks without them. */
-export const TOOL_PROVIDERS: readonly LLMProvider[] = ["anthropic", "openai", "together", "openai_compatible", "ollama"];
+export const TOOL_PROVIDERS: readonly LLMProvider[] = ["anthropic", "openai", "together", "openai_compatible", "ollama", "subq"];
 export const supportsTools = (provider: string): boolean => (TOOL_PROVIDERS as readonly string[]).includes(provider);
 
 /**

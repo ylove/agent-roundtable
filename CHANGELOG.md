@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **SubQ provider.** `subq` runs SubQ Savant (`subq-savant-1.4`) through SubQ's OpenAI-compatible chat completions, with `SUBQ_API_KEY`. Temperature is never sent (Savant samples only at 1), requests ask for at least 16,384 tokens because reasoning is always on and shares the limit with the answer, and `ROUNDTABLE_SUBQ_REASONING_EFFORT` sets `low`, `high` or `max`. Savant is priced, counts as a reasoning model in provider judgment, and its model ids route only to `subq`. See [providers](docs/providers.md).
+
 ## 2.1.2 (2026-12-01)
 
 - **Observability panel.** Live cost in each price's own currency, tokens by kind (new input, cache reads and writes, output, reasoning), context use, Claude Code quota and run time, by agent, task, model and provider, in three places: a pane beside the chat in Claude Code that opens when a session starts and closes after its last turn (reopen with `/roundtable-panel`, or Ctrl+X Tab then o), a block pinned below the transcript of table commands (`--panel auto|on|off`), and a sidebar in the `roundtable serve` index and the duel room. A new read-only `observe` MCP tool serves the snapshot. See [observability](docs/observability.md).

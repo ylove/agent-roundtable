@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 // Version (also reported by debug_env and the startup banner)
-export const VERSION = "2.1.2";
+export const VERSION = "2.1.3";
 
 // Agent meetings
 // The default is relative to the server process's cwd (whatever directory the MCP host launched it

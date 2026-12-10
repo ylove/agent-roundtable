@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.1.3 (2026-12-09)
 
-- **SubQ provider.** `subq` runs SubQ Savant (`subq-savant-1.4`) through SubQ's OpenAI-compatible chat completions, with `SUBQ_API_KEY`. Temperature is never sent (Savant samples only at 1), requests ask for at least 16,384 tokens because reasoning is always on and shares the limit with the answer, and `ROUNDTABLE_SUBQ_REASONING_EFFORT` sets `low`, `high` or `max`. Savant is priced, counts as a reasoning model in provider judgment, and its model ids route only to `subq`. See [providers](docs/providers.md).
+- **SubQ provider (#295).** `subq` runs SubQ Savant (`subq-savant-1.4`) through SubQ's OpenAI-compatible chat completions, with `SUBQ_API_KEY`. Temperature is never sent (Savant samples only at 1), requests ask for at least 16,384 tokens because reasoning is always on and shares the limit with the answer, and `ROUNDTABLE_SUBQ_REASONING_EFFORT` sets `low`, `high` or `max`. Savant is priced, counts as a reasoning model in provider judgment, and its model ids route only to `subq`. See [providers](docs/providers.md).
+- Web duels: a build rejected for an external reference is now told which markup to remove, so its retry can fix it, and an inline `data:` icon link is allowed. External icons, `data:` stylesheets and every other external reference are still rejected (#295).
 
 ## 2.1.2 (2026-12-01)
 
